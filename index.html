@@ -469,16 +469,16 @@ function rankings(){
 // Only lobby data, challenge IDs and points go over the data channel.
 let room=null,peerLoading;
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n%32]).join('');
+const newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),n=>alphabet[n%32]).join('');
 const validName=n=>typeof n==='string'&&n.trim().length>0&&n.length<=14;
 const validPoints=p=>Number.isInteger(p)&&p>=0&&p<=100;
 function online(code='',name=''){
  mode='online';phase='setup';
- page('Play online','<p>Play with 2–6 friends on separate devices.</p><label>Nickname<input id="nick" maxlength="14" autocomplete="off" placeholder="Your nickname" value="'+esc(name)+'"></label><div class="stack">'+btn('host','Create room','yellow','users')+'<label>Have a room code?<input id="code" maxlength="6" autocapitalize="characters" style="text-transform:uppercase" placeholder="6-character code" value="'+esc(code)+'"></label>'+btn('join','Join room','blue','arrow')+'</div><p class="sub">Invite friends you trust. Your name and scores are shared. Your voice stays on your device.</p>','Online party');
+ page('Play online','<p>Play with 2–6 friends on separate devices.</p><label>Nickname<input id="nick" maxlength="14" autocomplete="off" placeholder="Your nickname" value="'+esc(name)+'"></label><div class="stack">'+btn('host','Create room','yellow','users')+'<label>Have a room code?<input id="code" maxlength="10" autocapitalize="characters" style="text-transform:uppercase" placeholder="10-character code" value="'+esc(code)+'"></label>'+btn('join','Join room','blue','arrow')+'</div><p class="sub">Invite friends you trust. Nicknames and scores travel directly or through an encrypted relay. Your voice stays on your device.</p>','Online party');
 }
 function disconnect(){
  const old=room;room=null;
- if(old){clearTimeout(old.timer);old.peer?.destroy()}
+ if(old){clearTimeout(old.timer);clearTimeout(old.fallback);old.goodbye?.();old.peer?.destroy()}
 }
 function netFail(msg){
  const old=room;if(!old)return;
@@ -493,50 +493,147 @@ function peerLib(){
  });
  return peerLoading;
 }
+// Relay only carries encrypted game packets. Derive separate key and address material.
+async function relayKeys(code){
+ const secret=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveBits']);
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:120000,salt:new TextEncoder().encode('EchoPop-2')},secret,384);
+ const topic='echopop/v2/'+Array.from(new Uint8Array(bits,32),n=>n.toString(16).padStart(2,'0')).join('');
+ const key=await crypto.subtle.importKey('raw',bits.slice(0,32),'AES-GCM',false,['encrypt','decrypt']);
+ return {topic,key};
+}
+async function seal(key,m){
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(m)));
+ return new Uint8Array([...iv,...new Uint8Array(data)]);
+}
+async function unseal(key,b){
+ const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12));
+ return JSON.parse(new TextDecoder().decode(data));
+}
+let mqttLoader;
+function loadMqtt(){
+ if(window.mqtt)return Promise.resolve();
+ if(!mqttLoader)mqttLoader=new Promise((res,rej)=>{
+  const s=document.createElement('script');
+  s.src='https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js';
+  s.onload=res;s.onerror=()=>{mqttLoader=null;s.remove();rej()};document.head.append(s);
+ });
+ return mqttLoader;
+}
+async function relay(r){
+ if(r.relayStarted||room!==r)return;
+ r.relayStarted=true;
+ if(!r.host){
+  r.peer?.destroy();
+  page('Connecting…','<p>Trying an encrypted relay.</p>','Online party');
+ }
+ const fail=()=>{
+  if(room!==r)return;
+  r.relayReady=false;
+  if(!r.host||r.clients.some(c=>c.relay))netFail('The relay couldn’t connect. Try another network or use Pass the mic.');
+  else if(phase==='lobby')lobby();
+ };
+ try{
+  const [{topic,key}]=await Promise.all([relayKeys(r.code),loadMqtt()]);
+  if(room!==r)return;
+  const me=r.host?'host':crypto.randomUUID(),others=new Map();
+  const broker=r.broker=mqtt.connect('wss://mqtt.eclipseprojects.io/mqtt',{reconnectPeriod:0,connectTimeout:8500,clean:true});
+  let serial=0,outgoing=Promise.resolve(),incoming=Promise.resolve();
+  function send(to,body){
+   const packet={from:me,to,body,seq:++serial,at:Date.now()};
+   outgoing=outgoing.then(async()=>{
+    const payload=await seal(key,packet);
+    if(room===r&&broker.connected)broker.publish(topic+'/'+to,payload,{qos:1,retain:false});
+   }).catch(fail);
+  }
+  const lastSeq=new Map();
+  broker.on('message',(channel,bytes)=>{
+   if(room!==r||bytes.length>2500)return;
+   incoming=incoming.then(async()=>{
+    const p=await unseal(key,new Uint8Array(bytes));
+    if(room!==r||!p||p.to!==me||!p.body||typeof p.from!=='string'||Math.abs(Date.now()-p.at)>600000||!Number.isSafeInteger(p.seq)||p.seq<=(lastSeq.get(p.from)||0))return;
+    lastSeq.set(p.from,p.seq);
+    if(!r.host){
+     if(p.from!=='host')return;
+     if(p.body.type==='bye')return netFail('The host closed the room.');
+     receive(p.body);return;
+    }
+    if(!/^[a-f0-9-]{36}$/.test(p.from))return;
+    if(!others.has(p.from)){
+     if(p.body.type!=='hello')return;
+     const c={relay:true,open:true,send:body=>send(p.from,body)};
+     others.set(p.from,c);
+    }
+    const c=others.get(p.from);
+    if(p.body.type==='bye'){others.delete(p.from);depart(r,c);return}
+    acceptPacket(r,c,p.body);
+   }).catch(()=>{});
+  });
+  broker.on('connect',()=>broker.subscribe(topic+'/'+me,{qos:1},(err,granted)=>{
+   if(room!==r)return;
+   if(err||granted?.[0]?.qos===128)return fail();
+   r.relayReady=true;
+   if(r.host){if(phase==='lobby')lobby()}
+   else{r.link={send:m=>send('host',m)};r.link.send({type:'hello',name:r.name})}
+  }));
+  broker.on('error',()=>{});broker.on('close',fail);
+  r.goodbye=()=>{
+   const recipients=r.host?[...others.keys()]:['host'];
+   Promise.all(recipients.map(async to=>{
+    const payload=await seal(key,{from:me,to,body:{type:'bye'},seq:++serial,at:Date.now()});
+    if(broker.connected)broker.publish(topic+'/'+to,payload,{qos:1,retain:false});
+   })).finally(()=>broker.end());
+  };
+ }catch{fail()}
+}
+function acceptPacket(r,c,m){
+ if(room!==r||!m)return;
+ if(m.type==='hello'&&!r.clients.includes(c)){
+  if(phase!=='lobby'||r.clients.length>=5||!validName(m.name)||names.some(n=>n.toLowerCase()===m.name.trim().toLowerCase())){
+   c.send({type:'reject'});return;
+  }
+  c.nick=m.name.trim();r.clients.push(c);syncLobby();
+ }else if(m.type==='score'&&r.seq===m.seq&&validPoints(m.points)&&r.clients.includes(c)){
+  credit(r.clients.indexOf(c)+1,m.points);
+ }
+}
+function depart(r,c){
+ if(room!==r||!r.clients.includes(c))return;
+ if(phase==='lobby'){r.clients.splice(r.clients.indexOf(c),1);syncLobby()}
+ else netFail('A player left the match. Create a new room to play again.');
+}
 async function connect(host){
  const name=$('#nick').value.trim(),code=host?newCode():$('#code').value.trim().toUpperCase();
  if(!validName(name))return error('Pick a nickname first.');
- if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code))return error('Enter the 6 characters shown on the host’s screen.');
+ if(!/^[A-HJ-NP-Z2-9]{10}$/.test(code))return error('Enter the 10 characters shown on the host’s screen.');
  const r=room={host,name,code,clients:[],seq:0};
  phase='connecting';page('Connecting…','<p>Getting your party ready.</p>','Online party');
- r.timer=setTimeout(()=>{if(room===r)netFail('Connection timed out. Check the code and try a different network.')},20000);
+ r.timer=setTimeout(()=>{if(room===r)netFail('Connection timed out. Check the code and try a different network.')},30000);
  try{
   await peerLib();if(room!==r)return;
-  const id='echo-pop-v1-'+code;
+  const {topic}=await relayKeys(code);if(room!==r)return;
+  const id='echo-pop-v2-'+topic.split('/').pop();
   const peer=r.peer=host?new Peer(id):new Peer();
   peer.on('error',e=>{
-   if(room!==r)return;
+   if(room!==r||(!host&&r.relayStarted))return;
    if(host&&phase!=='connecting'&&!['network','socket-error','server-error'].includes(e.type))return;
    netFail(e.type==='peer-unavailable'?'No room found. Check the code and make sure the host is online.':'Couldn’t connect. Try again or play on one device.');
   });
-  peer.on('disconnected',()=>{if(room===r&&phase==='lobby')netFail('Lost the room connection. Please try again.')});
+  peer.on('disconnected',()=>{if(room===r&&phase==='lobby'&&(host||!r.relayStarted))netFail('Lost the room connection. Please try again.')});
   peer.on('connection',c=>{
    if(room!==r||!host){c.close();return}
-   c.on('data',m=>{
-    if(room!==r||!m)return;
-    if(m.type==='hello'&&!r.clients.includes(c)){
-     if(phase!=='lobby'||r.clients.length>=5||!validName(m.name)||names.some(n=>n.toLowerCase()===m.name.trim().toLowerCase())){
-      c.send({type:'reject'});return;
-     }
-     c.nick=m.name.trim();r.clients.push(c);syncLobby();
-    }else if(m.type==='score'&&r.seq===m.seq&&validPoints(m.points)&&r.clients.includes(c)){
-     credit(r.clients.indexOf(c)+1,m.points);
-    }
-   });
-   function lost(){
-    if(room!==r||!r.clients.includes(c))return;
-    if(phase==='lobby'){r.clients.splice(r.clients.indexOf(c),1);syncLobby()}
-    else netFail('A player left the match. Create a new room to play again.');
-   }
+   c.on('data',m=>acceptPacket(r,c,m));
+   const lost=()=>depart(r,c);
    c.on('close',lost);c.on('error',lost);
   });
   peer.on('open',()=>{
    if(room!==r||phase!=='connecting')return;
-   if(host){clearTimeout(r.timer);syncLobby();return}
+   if(host){clearTimeout(r.timer);syncLobby();relay(r);return}
+   r.fallback=setTimeout(()=>{if(phase==='connecting')relay(r)},7000);
    const c=r.link=peer.connect(id,{reliable:true});
    c.on('open',()=>c.send({type:'hello',name}));
-   c.on('data',m=>{if(room===r&&m)receive(m)});
-   const lost=()=>{if(room===r)netFail('The host closed the room or lost connection.')};
+   c.on('data',m=>{if(room===r&&!r.relayStarted&&m)receive(m)});
+   const lost=()=>{if(room===r&&!r.relayStarted)netFail('The host closed the room or lost connection.')};
    c.on('close',lost);c.on('error',lost);
   });
  }catch{if(room===r)netFail('Online play couldn’t load. Check your connection or try Pass the mic.')}
@@ -548,7 +645,7 @@ function syncLobby(){
 }
 function lobby(){
  phase='lobby';
- page('Room '+room.code,'<p>Share this code with friends.</p>'+flat('copy','Copy invite link','copy')+'<div class="ranks">'+names.map((n,i)=>'<div class="ranking">'+face(i)+'<span>'+esc(n)+(i===turn?' (you)':'')+'</span>'+(i===0?'Host':'')+'</div>').join('')+'</div>'+(room.host&&names.length>1?'<div class="stack">'+btn('launch','Start party','yellow','play')+'</div>':'<p>Waiting for '+(room.host?'friends to join':'the host to start')+'…</p>'),names.length+' / 6 players');
+ page('<span style="font-size:clamp(23px,6vw,34px)">'+room.code+'</span>','<p>Share this code with friends.</p>'+flat('copy','Copy invite link','copy')+'<div class="ranks">'+names.map((n,i)=>'<div class="ranking">'+face(i)+'<span>'+esc(n)+(i===turn?' (you)':'')+'</span>'+(i===0?'Host':'')+'</div>').join('')+'</div>'+(room.host&&names.length>1?'<div class="stack">'+btn('launch','Start party','yellow','play')+'</div>':'<p>Waiting for '+(room.host?'friends to join':'the host to start')+'…</p>'),names.length+' / 6 players'+(room.relayReady?' · Relay available':''));
 }
 function launch(next=false){
  if(!next){deck=drawDeck();round=0;scores=names.map(()=>[])}else round++;
@@ -559,7 +656,7 @@ function launch(next=false){
 function receive(m){
  if(m.type==='reject')return netFail('Room full, already playing or nickname taken. Try another name or code.');
  if(m.type==='lobby'&&['connecting','lobby'].includes(phase)&&Array.isArray(m.names)&&m.names.length<=6&&m.names.every(validName)&&m.names.includes(room.name)){
-  clearTimeout(room.timer);names=m.names;turn=names.indexOf(room.name);lobby();
+  clearTimeout(room.timer);clearTimeout(room.fallback);names=m.names;turn=names.indexOf(room.name);lobby();
  }else if(m.type==='round'&&['lobby','scores'].includes(phase)&&Number.isInteger(m.id)&&m.id>=0&&m.id<sounds.length&&m.seq===room.seq+1&&m.round===(phase==='lobby'?0:(round+1)%rounds)){
   round=m.round;deck[round]=m.id;room.seq=m.seq;challenge();
  }else if(m.type==='scores'&&phase==='waiting'&&room.seq===m.seq&&Array.isArray(m.scores)&&m.scores.length===names.length&&m.scores.every(s=>Array.isArray(s)&&s.length===round+1&&s.every(validPoints))){
@@ -625,7 +722,7 @@ window.addEventListener('pagehide',()=>{stop();disconnect()});
 window.addEventListener('pageshow',e=>{if(e.persisted)home()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&phase==='rec')failure('Recording stopped when you left the game. Tap Record to try again.')});
 home();
-const invite=location.hash.slice(1).match(/^join=([A-HJ-NP-Z2-9]{6})$/);
+const invite=location.hash.slice(1).match(/^join=([A-HJ-NP-Z2-9]{10})$/);
 if(invite)online(invite[1]);
 </script>
 </body>
