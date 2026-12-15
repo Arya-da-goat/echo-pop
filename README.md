@@ -16,7 +16,7 @@ Web Audio generates the target from a sequence of pitch sweeps. The microphone c
 
 ## Network and privacy
 
-Solo and local play require no online service. Online play loads PeerJS 1.5.5 from jsDelivr on demand, using public PeerJS signaling and WebRTC data channels. Players share nicknames, round information and scores. The game does not transmit voice recordings. Peers can learn network addresses. Share codes with trusted friends. Some networks block direct connections. There is no dedicated relay or reconnection service.
+Solo and local play require no online service. Online play loads PeerJS 1.5.5 from jsDelivr on demand, using public PeerJS signaling and WebRTC data channels. Players share nicknames, round information and scores. The game does not transmit voice recordings. Peers can learn network addresses. Share codes with trusted friends. Some networks block direct connections. If the direct connection times out, the game tries MQTT.js and the public Eclipse MQTT sandbox. Payloads use AES-GCM with a key derived from the invitation code. Treat this experimental relay as public infrastructure. Use nicknames, keep the invite private and expect occasional service interruptions. There is no reconnection service.
 
 ## Tests
 
