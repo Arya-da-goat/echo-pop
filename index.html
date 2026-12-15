@@ -482,7 +482,7 @@ const validName=n=>typeof n==='string'&&n.trim().length>0&&n.length<=14;
 const validPoints=p=>Number.isInteger(p)&&p>=0&&p<=100;
 function online(code='',name=''){
  mode='online';phase='setup';
- page('Play online','<p>Play with 2–6 friends on separate devices.</p><label>Nickname<input id="nick" maxlength="14" autocomplete="off" placeholder="Your nickname" value="'+esc(name)+'"></label><div class="stack">'+btn('host','Create room','yellow','users')+'<label>Have a room code?<input id="code" maxlength="10" autocapitalize="characters" style="text-transform:uppercase" placeholder="10-character code" value="'+esc(code)+'"></label>'+btn('join','Join room','blue','arrow')+'</div><p class="sub">Invite friends you trust. Nicknames and scores travel directly or through an encrypted relay. Your voice stays on your device.</p>'+flat('duel','Play by challenge link','star'),'Online party');
+ page('Play online','<div class="stack">'+btn('duel','Play by challenge link','green','star')+'</div><p class="sub">Compare scores with a friend, even if you play at different times.</p><h2>Live rooms · Beta</h2><p class="sub">2–6 players on separate devices. Some networks may block joining.</p><label>Nickname<input id="nick" maxlength="14" autocomplete="off" placeholder="Your nickname" value="'+esc(name)+'"></label><div class="stack">'+btn('host','Create room','yellow','users')+'<label>Have a room code?<input id="code" maxlength="10" autocapitalize="characters" style="text-transform:uppercase" placeholder="10-character code" value="'+esc(code)+'"></label>'+btn('join','Join room','blue','arrow')+'</div><p class="sub">Invite friends you trust. Nicknames and scores travel directly or through an encrypted relay. Your voice stays on your device.</p>','Online party');
 }
 function disconnect(){
  const old=room;room=null;
@@ -528,7 +528,7 @@ async function relay(r){
  const fail=(reason)=>{
   if(room!==r)return;
   r.relayReady=false;
-  if(!r.host||r.clients.some(c=>c.relay))netFail('Relay unavailable ('+(reason?.status?'HTTP '+reason.status:reason?.code?'connection '+reason.code:reason?.name==='TypeError'?'network error':'connection lost')+'). Try a challenge link or Pass the mic.');
+  if(!r.host||r.clients.some(c=>c.relay))netFail(reason?.status===429?'Live rooms are busy. Play by challenge link or try again later.':'Relay unavailable ('+(reason?.status?'HTTP '+reason.status:reason?.code?'connection '+reason.code:reason?.name==='TypeError'?'network error':'connection lost')+'). Try a challenge link or Pass the mic.');
   else if(phase==='lobby'){lobby();toast('Direct connections only')}
  };
  try{
@@ -737,6 +737,8 @@ document.addEventListener('click',async e=>{
 window.addEventListener('pagehide',()=>{stop();disconnect()});
 window.addEventListener('pageshow',e=>{if(e.persisted)home()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&phase==='rec')failure('Recording stopped when you left the game. Tap Record to try again.')});
+function openFromLink(){
+modal.close();
 home();
 const invite=location.hash.slice(1).match(/^join=([A-HJ-NP-Z2-9]{10})$/);
 if(invite)online(invite[1]);
@@ -748,6 +750,9 @@ if(duel){
   page('Can you beat '+goal+'?','<p>Your friend scored '+goal+' / 300. Play the same three sounds and see how you compare.</p><div class="stack">'+btn('accept','Accept challenge','yellow','play')+'</div>','Friend challenge');
  }
 }
+}
+window.addEventListener('hashchange',openFromLink);
+openFromLink();
 </script>
 </body>
 </html>
