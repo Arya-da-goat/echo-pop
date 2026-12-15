@@ -510,16 +510,6 @@ async function unseal(key,b){
  const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12));
  return JSON.parse(new TextDecoder().decode(data));
 }
-let mqttLoader;
-function loadMqtt(){
- if(window.mqtt)return Promise.resolve();
- if(!mqttLoader)mqttLoader=new Promise((res,rej)=>{
-  const s=document.createElement('script');
-  s.src='https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js';
-  s.onload=res;s.onerror=()=>{mqttLoader=null;s.remove();rej()};document.head.append(s);
- });
- return mqttLoader;
-}
 async function relay(r){
  if(r.relayStarted||room!==r)return;
  r.relayStarted=true;
@@ -531,26 +521,42 @@ async function relay(r){
   if(room!==r)return;
   r.relayReady=false;
   if(!r.host||r.clients.some(c=>c.relay))netFail('The relay couldn’t connect. Try another network or use Pass the mic.');
-  else if(phase==='lobby')lobby();
+  else if(phase==='lobby'){lobby();toast('Direct connections only')}
  };
  try{
-  const [{topic,key}]=await Promise.all([relayKeys(r.code),loadMqtt()]);
+  const {topic,key}=await relayKeys(r.code);
   if(room!==r)return;
   const me=r.host?'host':crypto.randomUUID(),others=new Map();
-  const broker=r.broker=mqtt.connect('wss://mqtt.eclipseprojects.io/mqtt',{reconnectPeriod:0,connectTimeout:8500,clean:true});
+  const address='echopop-'+topic.split('/').pop();
+  const socket=r.socket=new WebSocket('wss://ntfy.sh/'+address+'/ws');
+  const post=async data=>{
+   const resp=await fetch('https://ntfy.sh/'+address+'?cache=no&firebase=no',{
+    method:'POST',credentials:'omit',referrerPolicy:'no-referrer',keepalive:true,
+    body:btoa(String.fromCharCode(...data))
+   });
+   if(!resp.ok)throw Error('Relay unavailable');
+  };
   let serial=0,outgoing=Promise.resolve(),incoming=Promise.resolve();
   function send(to,body){
    const packet={from:me,to,body,seq:++serial,at:Date.now()};
    outgoing=outgoing.then(async()=>{
     const payload=await seal(key,packet);
-    if(room===r&&broker.connected)broker.publish(topic+'/'+to,payload,{qos:1,retain:false});
+    if(room===r)await post(payload);
    }).catch(fail);
   }
   const lastSeq=new Map();
-  broker.on('message',(channel,bytes)=>{
-   if(room!==r||bytes.length>2500)return;
+  socket.onmessage=event=>{
+   if(room!==r||typeof event.data!=='string'||event.data.length>5000)return;
    incoming=incoming.then(async()=>{
-    const p=await unseal(key,new Uint8Array(bytes));
+    const message=JSON.parse(event.data);
+    if(message.event==='open'){
+     r.relayReady=true;
+     if(r.host){if(phase==='lobby')lobby()}
+     else{r.link={send:m=>send('host',m)};r.link.send({type:'hello',name:r.name})}
+     return;
+    }
+    if(message.event!=='message'||typeof message.message!=='string')return;
+    const p=await unseal(key,Uint8Array.from(atob(message.message),v=>v.charCodeAt(0)));
     if(room!==r||!p||p.to!==me||!p.body||typeof p.from!=='string'||Math.abs(Date.now()-p.at)>600000||!Number.isSafeInteger(p.seq)||p.seq<=(lastSeq.get(p.from)||0))return;
     lastSeq.set(p.from,p.seq);
     if(!r.host){
@@ -568,21 +574,14 @@ async function relay(r){
     if(p.body.type==='bye'){others.delete(p.from);depart(r,c);return}
     acceptPacket(r,c,p.body);
    }).catch(()=>{});
-  });
-  broker.on('connect',()=>broker.subscribe(topic+'/'+me,{qos:1},(err,granted)=>{
-   if(room!==r)return;
-   if(err||granted?.[0]?.qos===128)return fail();
-   r.relayReady=true;
-   if(r.host){if(phase==='lobby')lobby()}
-   else{r.link={send:m=>send('host',m)};r.link.send({type:'hello',name:r.name})}
-  }));
-  broker.on('error',()=>{});broker.on('close',fail);
+  };
+  socket.onclose=fail;
   r.goodbye=()=>{
    const recipients=r.host?[...others.keys()]:['host'];
    Promise.all(recipients.map(async to=>{
     const payload=await seal(key,{from:me,to,body:{type:'bye'},seq:++serial,at:Date.now()});
-    if(broker.connected)broker.publish(topic+'/'+to,payload,{qos:1,retain:false});
-   })).finally(()=>broker.end());
+    if(r.relayReady)await post(payload);
+   })).catch(()=>{}).finally(()=>socket.close());
   };
  }catch{fail()}
 }
@@ -616,6 +615,7 @@ async function connect(host){
   const peer=r.peer=host?new Peer(id):new Peer();
   peer.on('error',e=>{
    if(room!==r||(!host&&r.relayStarted))return;
+   if(!host&&phase==='connecting'&&e.type!=='peer-unavailable'){relay(r);return}
    if(host&&phase!=='connecting'&&!['network','socket-error','server-error'].includes(e.type))return;
    netFail(e.type==='peer-unavailable'?'No room found. Check the code and make sure the host is online.':'Couldn’t connect. Try again or play on one device.');
   });
@@ -633,7 +633,7 @@ async function connect(host){
    const c=r.link=peer.connect(id,{reliable:true});
    c.on('open',()=>c.send({type:'hello',name}));
    c.on('data',m=>{if(room===r&&!r.relayStarted&&m)receive(m)});
-   const lost=()=>{if(room===r&&!r.relayStarted)netFail('The host closed the room or lost connection.')};
+   const lost=()=>{if(room===r&&!r.relayStarted){if(phase==='connecting')relay(r);else netFail('The host closed the room or lost connection.')}};
    c.on('close',lost);c.on('error',lost);
   });
  }catch{if(room===r)netFail('Online play couldn’t load. Check your connection or try Pass the mic.')}
@@ -645,7 +645,7 @@ function syncLobby(){
 }
 function lobby(){
  phase='lobby';
- page('<span style="font-size:clamp(23px,6vw,34px)">'+room.code+'</span>','<p>Share this code with friends.</p>'+flat('copy','Copy invite link','copy')+'<div class="ranks">'+names.map((n,i)=>'<div class="ranking">'+face(i)+'<span>'+esc(n)+(i===turn?' (you)':'')+'</span>'+(i===0?'Host':'')+'</div>').join('')+'</div>'+(room.host&&names.length>1?'<div class="stack">'+btn('launch','Start party','yellow','play')+'</div>':'<p>Waiting for '+(room.host?'friends to join':'the host to start')+'…</p>'),names.length+' / 6 players'+(room.relayReady?' · Relay available':''));
+ page('<span style="font-size:clamp(23px,6vw,34px)">'+room.code+'</span>','<p>Share this code with friends.</p>'+flat('copy','Copy invite link','copy')+'<div class="ranks">'+names.map((n,i)=>'<div class="ranking">'+face(i)+'<span>'+esc(n)+(i===turn?' (you)':'')+'</span>'+(i===0?'Host':'')+'</div>').join('')+'</div>'+(room.host&&names.length>1?'<div class="stack">'+btn('launch','Start party','yellow','play')+'</div>':'<p>Waiting for '+(room.host?'friends to join':'the host to start')+'…</p>'),names.length+' / 6 players'+(room.relayReady?' · Relay ready':''));
 }
 function launch(next=false){
  if(!next){deck=drawDeck();round=0;scores=names.map(()=>[])}else round++;
