@@ -378,10 +378,10 @@ function play(data){
  source.start();$('.preview')?.classList.add('active');
  if($('canvas')){const draw=()=>{wave(data,(audio.currentTime-start)/buf.duration);anim=requestAnimationFrame(draw)};draw()}
 }
-let mode='',names=[],scores=[],deck=[],round=0,turn=0,target,take,grade,phase='',sample=0;
+let rival=null,mode='',names=[],scores=[],deck=[],round=0,turn=0,target,take,grade,phase='',sample=0;
 const error=msg=>{if($('.error'))$('.error').textContent=msg};
 function reset(){
- stop();disconnect();mode='';phase='';take=null;names=[];scores=[];turn=round=0;
+ stop();disconnect();rival=null;mode='';phase='';take=null;names=[];scores=[];turn=round=0;
 }
 const drawDeck=()=>{const ids=sounds.map((_,i)=>i);return Array.from({length:rounds},()=>ids.splice(Math.floor(Math.random()*ids.length),1)[0])};
 function setup(n=2){
@@ -464,6 +464,14 @@ function rankings(){
    try{const best=Math.max(Number(localStorage.echoBest)||0,list[0].total);localStorage.echoBest=best;foot='<p>Personal best · '+best+' / 300</p>'}catch{}
   }
  }
+ if(last&&mode==='solo'){
+  if(rival!==null){
+   const diff=list[0].total-rival;
+   title=diff===0?'A perfect tie!':diff>0?'You won!':'So close!';
+   foot='<p>Friend’s score · '+rival+' / 300</p>'+foot;
+  }
+  foot+=flat('share','Copy challenge link','copy')+'<p class="sub">Send a friend the same three sounds and your score. No recording is shared.</p>';
+ }
  page(title,'<div class="ranks">'+list.map(o=>'<div class="ranking">'+face(o.i)+'<span>'+esc(o.name)+'<br><small>'+(last?scores[o.i].join(' + '):'This round +'+scores[o.i][round])+'</small></span><b>'+o.total+' pts</b></div>').join('')+'</div>'+foot+(mode==='online'&&!room.host?'<p>Waiting for the host…</p>':'<div class="stack">'+btn(last?'again':'next',last?'Play again':'Next round','yellow',last?'again':'arrow')+'</div>'),last?'Final scores':label(),true);
 }
 // Only lobby data, challenge IDs and points go over the data channel.
@@ -474,7 +482,7 @@ const validName=n=>typeof n==='string'&&n.trim().length>0&&n.length<=14;
 const validPoints=p=>Number.isInteger(p)&&p>=0&&p<=100;
 function online(code='',name=''){
  mode='online';phase='setup';
- page('Play online','<p>Play with 2–6 friends on separate devices.</p><label>Nickname<input id="nick" maxlength="14" autocomplete="off" placeholder="Your nickname" value="'+esc(name)+'"></label><div class="stack">'+btn('host','Create room','yellow','users')+'<label>Have a room code?<input id="code" maxlength="10" autocapitalize="characters" style="text-transform:uppercase" placeholder="10-character code" value="'+esc(code)+'"></label>'+btn('join','Join room','blue','arrow')+'</div><p class="sub">Invite friends you trust. Nicknames and scores travel directly or through an encrypted relay. Your voice stays on your device.</p>','Online party');
+ page('Play online','<p>Play with 2–6 friends on separate devices.</p><label>Nickname<input id="nick" maxlength="14" autocomplete="off" placeholder="Your nickname" value="'+esc(name)+'"></label><div class="stack">'+btn('host','Create room','yellow','users')+'<label>Have a room code?<input id="code" maxlength="10" autocapitalize="characters" style="text-transform:uppercase" placeholder="10-character code" value="'+esc(code)+'"></label>'+btn('join','Join room','blue','arrow')+'</div><p class="sub">Invite friends you trust. Nicknames and scores travel directly or through an encrypted relay. Your voice stays on your device.</p>'+flat('duel','Play by challenge link','star'),'Online party');
 }
 function disconnect(){
  const old=room;room=null;
@@ -517,10 +525,10 @@ async function relay(r){
   r.peer?.destroy();
   page('Connecting…','<p>Trying an encrypted relay.</p>','Online party');
  }
- const fail=()=>{
+ const fail=(reason)=>{
   if(room!==r)return;
   r.relayReady=false;
-  if(!r.host||r.clients.some(c=>c.relay))netFail('The relay couldn’t connect. Try another network or use Pass the mic.');
+  if(!r.host||r.clients.some(c=>c.relay))netFail('Relay unavailable ('+(reason?.status?'HTTP '+reason.status:reason?.code?'connection '+reason.code:reason?.name==='TypeError'?'network error':'connection lost')+'). Try a challenge link or Pass the mic.');
   else if(phase==='lobby'){lobby();toast('Direct connections only')}
  };
  try{
@@ -531,10 +539,10 @@ async function relay(r){
   const socket=r.socket=new WebSocket('wss://ntfy.sh/'+address+'/ws');
   const post=async data=>{
    const resp=await fetch('https://ntfy.sh/'+address+'?cache=no&firebase=no',{
-    method:'POST',credentials:'omit',referrerPolicy:'no-referrer',keepalive:true,
-    body:btoa(String.fromCharCode(...data))
+    method:'POST',credentials:'omit',referrerPolicy:'no-referrer',
+    body:'EP-'+btoa(String.fromCharCode(...data))
    });
-   if(!resp.ok)throw Error('Relay unavailable');
+   if(!resp.ok)throw {status:resp.status};
   };
   let serial=0,outgoing=Promise.resolve(),incoming=Promise.resolve();
   function send(to,body){
@@ -555,8 +563,8 @@ async function relay(r){
      else{r.link={send:m=>send('host',m)};r.link.send({type:'hello',name:r.name})}
      return;
     }
-    if(message.event!=='message'||typeof message.message!=='string')return;
-    const p=await unseal(key,Uint8Array.from(atob(message.message),v=>v.charCodeAt(0)));
+    if(message.event!=='message'||typeof message.message!=='string'||!message.message.startsWith('EP-'))return;
+    const p=await unseal(key,Uint8Array.from(atob(message.message.slice(3)),v=>v.charCodeAt(0)));
     if(room!==r||!p||p.to!==me||!p.body||typeof p.from!=='string'||Math.abs(Date.now()-p.at)>600000||!Number.isSafeInteger(p.seq)||p.seq<=(lastSeq.get(p.from)||0))return;
     lastSeq.set(p.from,p.seq);
     if(!r.host){
@@ -695,6 +703,14 @@ document.addEventListener('click',async e=>{
  if(!audio&&['play','listen','record','preview','replay'].includes(action)){toast('Try a browser with Web Audio.');return}
  if(!['record','listen','preview','replay','cancel'].includes(action))chime();
  switch(action){
+  case 'duel':page('Challenge a friend','<p>Play three sounds, then copy your challenge link from the final scoreboard. Your friend can play the same sounds later and try to beat your total.</p><div class="stack">'+btn('solo','Start challenge','yellow','mic')+'</div>','Link play');break;
+  case 'accept':challenge();break;
+  case 'share':{
+   const link=location.href.split('#')[0]+'#duel='+deck.join('-')+'-'+scores[0].reduce((a,b)=>a+b,0);
+   try{await navigator.clipboard.writeText(link);toast('Challenge copied!')}
+   catch{popup('<h2>Challenge link</h2><input aria-label="Challenge link" readonly value="'+esc(link)+'"><div class="stack">'+btn('close','Done','yellow')+'</div>');modal.querySelector('input').select()}
+   break;
+  }
   case 'preview':play(synth((sample++)%sounds.length));break;
   case 'solo':stop();mode='solo';startGame(['You']);break;
   case 'local':stop();setup();break;
@@ -715,7 +731,7 @@ document.addEventListener('click',async e=>{
   case 'skip':lock(0);break;
   case 'lock':lock(grade.points);break;
   case 'next':if(mode==='online')launch(true);else{round++;turn=0;challenge()}break;
-  case 'again':if(mode==='online')launch();else startGame(names);break;
+  case 'again':rival=null;if(mode==='online')launch();else startGame(names);break;
  }
 });
 window.addEventListener('pagehide',()=>{stop();disconnect()});
@@ -724,6 +740,14 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&phase==='r
 home();
 const invite=location.hash.slice(1).match(/^join=([A-HJ-NP-Z2-9]{10})$/);
 if(invite)online(invite[1]);
+const duel=location.hash.match(/^#duel=(\d{1,2})-(\d{1,2})-(\d{1,2})-(\d{1,3})$/);
+if(duel){
+ const ids=duel.slice(1,4).map(Number),goal=Number(duel[4]);
+ if(goal<=300&&new Set(ids).size===rounds&&ids.every(id=>id<sounds.length)){
+  mode='solo';names=['You'];scores=[[]];deck=ids;rival=goal;
+  page('Can you beat '+goal+'?','<p>Your friend scored '+goal+' / 300. Play the same three sounds and see how you compare.</p><div class="stack">'+btn('accept','Accept challenge','yellow','play')+'</div>','Friend challenge');
+ }
+}
 </script>
 </body>
 </html>
