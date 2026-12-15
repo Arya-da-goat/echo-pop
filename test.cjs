@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const html = require('node:fs').readFileSync(__dirname+'/index.html','utf8');
 const js=html.split('<script>')[1].split('</script>')[0];
 function instance(){
- const dom={innerHTML:'',querySelectorAll:()=>[],classList:{remove(){}},getContext:()=>({clearRect(){},beginPath(){},roundRect(){},fill(){}})};
+ const dom={close(){},innerHTML:'',querySelectorAll:()=>[],classList:{remove(){}},getContext:()=>({clearRect(){},beginPath(){},roundRect(){},fill(){}})};
  const ctx=vm.createContext({
    console,crypto,TextEncoder,TextDecoder,innerWidth:390,location:{hash:''},localStorage:{},clearTimeout,
    window:{scrollTo(){},addEventListener(){}},cancelAnimationFrame(){},
@@ -60,3 +60,13 @@ console.log('PASS: simulated host and guest, score validation, duplicate submiss
  await assert.rejects(guest('unseal')(second.key,encrypted));
  console.log('PASS: relay payload round trip and tamper rejection');
 })().catch(e=>{console.error(e);process.exitCode=1});
+const links=instance();
+links("location.hash='#duel=1-2-3-180';openFromLink()");
+assert.equal(links('rival'),180);
+assert.equal(links('deck.join()'),'1,2,3');
+links("challenge();lock(80);round++;challenge();lock(92);round++;challenge();lock(48)");
+assert.ok(links("app.innerHTML.includes('You won!')"));
+links("location.hash='#join=ABCDEF2345';openFromLink()");
+assert.equal(links('phase'),'setup');
+assert.ok(links("app.innerHTML.includes('ABCDEF2345')"));
+console.log('PASS: score challenge and second invite in the same tab');
