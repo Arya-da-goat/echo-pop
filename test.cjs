@@ -6,7 +6,7 @@ const js=html.split('<script>')[1].split('</script>')[0];
 function instance(){
  const dom={innerHTML:'',querySelectorAll:()=>[],classList:{remove(){}},getContext:()=>({clearRect(){},beginPath(){},roundRect(){},fill(){}})};
  const ctx=vm.createContext({
-   console,crypto,innerWidth:390,location:{hash:''},localStorage:{},clearTimeout,
+   console,crypto,TextEncoder,TextDecoder,innerWidth:390,location:{hash:''},localStorage:{},clearTimeout,
    window:{scrollTo(){},addEventListener(){}},cancelAnimationFrame(){},
    document:{querySelector:()=>dom,querySelectorAll:()=>[],body:{},addEventListener(){}}
  });
@@ -51,3 +51,12 @@ for(let match=0;match<2;match++){
  assert.equal(guest("scores[1].join()"),'75,75,75');
 }
 console.log('PASS: simulated host and guest, score validation, duplicate submission, two full matches');
+(async()=>{
+ const {key}=await host('relayKeys("ABCDEF2345")');
+ const second=await guest('relayKeys("ABCDEF2345")');
+ const encrypted=await host('seal')(key,{points:81});
+ assert.equal((await guest('unseal')(second.key,encrypted)).points,81);
+ encrypted[18]^=2;
+ await assert.rejects(guest('unseal')(second.key,encrypted));
+ console.log('PASS: relay payload round trip and tamper rejection');
+})().catch(e=>{console.error(e);process.exitCode=1});
