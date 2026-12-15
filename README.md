@@ -2,7 +2,7 @@
 
 A browser voice game with 12 original synthesized sounds and three rounds per match. Listen to each sound, tap Record and imitate it. Compare your recording with the original before banking your points.
 
-- Solo keeps your best total on the device.
+- Solo keeps your best total on the device. Copy a challenge link from the final scoreboard to let a friend play your three sounds later. The link only contains the sound IDs and total, so use it for friendly play.
 - Pass the mic lets two to six players take turns on the same device.
 - Play online connects two to six players by invitation. Keep the host tab open. Everyone submits a score before the next round. A player leaving during a match ends that room.
 
