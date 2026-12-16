@@ -1,23 +1,19 @@
-# Echo Pop!
+# Echo Pop! Voice Party
 
-A browser voice game with 12 original synthesized sounds and three rounds per match. Listen to each sound, tap Record and imitate it. Compare your recording with the original before banking your points.
+[Play online](https://echo-pop-live.honesttapir128.chatgpt.site/)
 
-- Solo keeps your best total on the device. Copy a challenge link from the final scoreboard to let a friend play your three sounds later. The link only contains the sound IDs and total, so use it for friendly play.
-- Pass the mic lets two to six players take turns on the same device.
-- Play online connects two to six players by invitation. Keep the host tab open. Everyone submits a score before the next round. A player leaving during a match ends that room.
+The single-page game in index.html includes 36 English spoken MP3 clips rendered with Kokoro, plus a custom audio importer for one-round challenges. The scripts are inline. The game server routes room requests to rooms.mjs. The database schema is in schema.sql. No third-party signalling or voice service runs during play.
 
-## Run
+## Player guide
 
-Serve this directory from HTTPS or run `python -m http.server 8000` and visit http://localhost:8000 in a modern browser. Grant microphone access when recording. No build step. For GitHub Pages select the main branch and the root directory.
+Choose Solo, Pass the mic, or Play online. Online hosts choose a nickname, pack and round count, then share the six-character code or invite link. Use a different tab on each device. The host starts each match and advances after everyone submits. Players may replay the reference, record after the three-second countdown, try another take, and opt into sharing a replay before submitting. The vote star is for audience favourites and does not affect scores. Hosts can end a stuck round early. A host who uses Leave game passes the room to the next player. Refreshing the page and joining in the same tab restores membership when session storage is available.
 
-## How scoring works
+## Audio and privacy
 
-Web Audio generates the target from a sequence of pitch sweeps. The microphone captures three seconds. A normalized autocorrelation estimates pitch. The game compares pitch contours relative to the median, energy envelopes and duration. Scores are approximate and intended for friendly play. Use headphones or a quiet room for best results.
+Record using HTTPS in a browser with permission to use the microphone. The app uses an AudioWorklet with a ScriptProcessor fallback. It trims silence, normalizes levels and compares relative pitch, energy and spectral bands with time alignment. Scores are estimates for friendly games. They do not verify words or prove who spoke. Audio effects change playback locally.
 
-## Network and privacy
+Use nicknames and share invites only with friends. Scores are computed on the device. Recordings stay on the device unless the player opts to share a take or creates a room using an uploaded challenge clip. Custom challenges use the first 4.5 seconds. Shared audio is stored in the room as compressed mono samples. Shared takes are cleared when the host advances. Room records expire after two hours without a move. The service checks for expired records when creating rooms and periodically during requests. Participants can save what they hear.
 
-Solo and local play require no online service. Online play loads PeerJS 1.5.5 from jsDelivr on demand, using public PeerJS signaling and WebRTC data channels. Players share nicknames, round information and scores. The game does not transmit voice recordings. Peers can learn network addresses. Share codes with trusted friends. Some networks block direct connections. If the direct connection times out, the game tries the ntfy.sh public relay with message caching disabled. Payloads use AES-GCM with a key derived from the invitation code. Treat this experimental relay as public infrastructure. Use nicknames, keep the invite private and expect occasional service interruptions. There is no reconnection service.
+## Development
 
-## Tests
-
-Run `node test.cjs` with Node 20 or newer for synthetic audio checks, local scoring and simulated host/guest matches. These tests do not use a physical microphone or external network.
+The public site runs on a Cloudflare Worker with a D1 database. GitHub Pages serves the same game and opens the public host for online rooms. For local play with the room backend, run `node server.mjs` using Node 24, then visit http://localhost:8000. Run `node test.cjs` to test room logic and recording timing. To check all spoken clips with FFmpeg installed, run `node test-audio.cjs`.
