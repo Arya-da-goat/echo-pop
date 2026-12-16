@@ -1,38 +1,228 @@
-# Echo Pop! Voice Party
+# Echo Pop
 
-[Play online](https://echo-pop-live.honesttapir128.chatgpt.site/)
+[Play on GitHub Pages](https://arya-da-goat.github.io/echo-pop/)
 
-The single-page game in index.html includes 36 recordings across three packs (Memes, Movie lines and Space radio), plus a custom audio importer for one-round challenges. The scripts are inline. The game server routes room requests to rooms.mjs. The database schema is in schema.sql. No third-party signalling or voice service runs during play.
+A browser voice party game with six animated performers and 72 challenges. Players can also bring a short custom clip. The 36 built-in clips work without external audio requests. Streaming packs fetch short clips from third parties with a SHA-256 check. Unavailable clips are excluded from the common online deck.
 
 ## Player guide
 
-Choose Solo, Pass the mic, or Play online. Online hosts choose a nickname, pack and round count, then share the six-character code or invite link. Use a different tab on each device. The host starts each match and advances after everyone submits. Players may replay the reference, record after the three-second countdown, try another take, and opt into sharing a replay before submitting. The vote star is for audience favourites and does not affect scores. Hosts can end a stuck round early. A host who uses Leave game passes the room to the next player. Refreshing the page and joining in the same tab restores membership when session storage is available.
-
-Menu music starts with an interaction and can be switched off in the header. Previews and gameplay mute the loop. The blue waveform is the reference. Your microphone draws the pink waveform on the same time axis after GO. The shaded region ends at the length of the reference. Review aligns both trimmed recordings at their starts.
+Pick a character, allow mic access and stay in the foreground. In online rooms, each player presses Ready before the host starts. A prompt plays once, then a three-second countdown leads directly into recording. The capture lasts the duration of the reference. Scores estimate pitch, rhythm and tone. They do not check the words. The game plays completed takes for the room and allows favourite votes. Skip to send no audio. Solo and pass-the-mic takes stay local.
 
 ## Audio and privacy
 
-Record using HTTPS in a browser with permission to use the microphone. The app uses an AudioWorklet with a ScriptProcessor fallback. It trims silence, normalizes levels and compares relative pitch, energy and spectral bands with time alignment. Scores are estimates for friendly games. They do not verify words or prove who spoke. Audio effects change playback locally.
-
-Use nicknames and share invites only with friends. Scores are computed on the device. Recordings stay on the device unless the player opts to share a take or creates a room using an uploaded challenge clip. Custom challenges use the first 4.5 seconds. Shared audio is stored in the room as compressed mono samples. Shared takes are cleared when the host advances. Room records expire after two hours without a move. The service checks for expired records when creating rooms and periodically during requests. Participants can save what they hear.
+Share codes with friends only. Everyone in the room can hear and save completed takes. The game disables your microphone track between takes and stops it on leaving or finishing. Shared recordings are removed on round advance or lobby reset. Room data expires after two hours of inactivity. Custom clips use the first 4.5 seconds. Preloading contacts the clip providers. The game does not send them your microphone input.
 
 ## Development
 
-The public site runs on a Cloudflare Worker with a D1 database. GitHub Pages serves the same game and opens the public host for online rooms. For local play with the room backend, run `node server.mjs` using Node 24, then visit http://localhost:8000. Run `node test.cjs` to test room logic and recording timing. To check all spoken clips with FFmpeg installed, run `node test-audio.cjs`.
+GitHub Pages serves the client. The room API runs on a separate Cloudflare Worker with D1. It uses server timestamps, client clock calibration, scheduled Web Audio playback and versioned room updates. Hardware delay and browser throttling can affect sync. Use Node 24 for node server.mjs, node test.cjs, and node test-audio.cjs (requires FFmpeg).
 
 ## Audio credits
 
 <div class="sources">
 <h2>Menu music</h2>
-<a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400011">Monkeys Spinning Monkeys</a> by Kevin MacLeod (incompetech.com) · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Looped excerpt with fades.
-<h2>Memes</h2>
-<a href="https://vimeo.com/125095515">#INTRODUCTIONS</a> (2015) by LaBeouf, Rönkkö &amp; Turner with Central Saint Martins BA Fine Art 2015. Joshua Parker’s segment, performed by Shia LaBeouf. Five excerpts, including “Just Do It”, shared under the original <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA</a> terms for noncommercial use.
-<p><a href="https://commons.wikimedia.org/wiki/File:Wilhelm_Scream.ogg">Wilhelm scream</a> · USC Cinematic Arts. Freesound recordings via <a href="https://gigawomp.com/">Gigawomp</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.</p>
-<a href="https://freesound.org/s/534387/">Bruh</a> · <a href="https://freesound.org/s/574887/">Skull laugh</a> · <a href="https://freesound.org/s/332451/">Ouchie</a> · <a href="https://freesound.org/s/841370/">Womp womp</a> · <a href="https://freesound.org/s/215558/">Dun dun duuun</a> · <a href="https://freesound.org/s/543914/">Female Wilhelm scream</a>
+<a target="_blank" rel="noopener noreferrer" href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100844">Cipher</a> by Kevin MacLeod (incompetech.com) · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Looped excerpt with fades.
+<h2>Streaming clips</h2>
+Short audio references for the imitation challenges play from <a target="_blank" rel="noopener noreferrer" href="https://github.com/3kh0/soundboard">3kh0’s soundboard</a> and <a target="_blank" rel="noopener noreferrer" href="https://soundbuttons.com/">SoundButtons</a>. The recordings belong to their respective owners. This game is independent and unaffiliated with the featured creators or studios. Playing streamed clips contacts the audio provider.
+<h2>Classics</h2>
+<a target="_blank" rel="noopener noreferrer" href="https://vimeo.com/125095515">#INTRODUCTIONS</a> (2015) by LaBeouf, Rönkkö &amp; Turner with Central Saint Martins BA Fine Art 2015. Joshua Parker’s segment, performed by Shia LaBeouf. Five excerpts, including “Just Do It”, shared under the original <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA</a> terms for noncommercial use.
+<p><a target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:Wilhelm_Scream.ogg">Wilhelm scream</a> · USC Cinematic Arts. Freesound recordings via <a target="_blank" rel="noopener noreferrer" href="https://gigawomp.com/">Gigawomp</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.</p>
+<a target="_blank" rel="noopener noreferrer" href="https://freesound.org/s/534387/">Bruh</a> · <a target="_blank" rel="noopener noreferrer" href="https://freesound.org/s/574887/">Skull laugh</a> · <a target="_blank" rel="noopener noreferrer" href="https://freesound.org/s/332451/">Ouchie</a> · <a target="_blank" rel="noopener noreferrer" href="https://freesound.org/s/841370/">Womp womp</a> · <a target="_blank" rel="noopener noreferrer" href="https://freesound.org/s/215558/">Dun dun duuun</a> · <a target="_blank" rel="noopener noreferrer" href="https://freesound.org/s/543914/">Female Wilhelm scream</a>
 <h2>Movie lines</h2>
-<a href="https://mango.blender.org/">Tears of Steel</a> (2012) · (CC) Blender Foundation | mango.blender.org · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Twelve lines from the English film mix.
+<a target="_blank" rel="noopener noreferrer" href="https://mango.blender.org/">Tears of Steel</a> (2012) · (CC) Blender Foundation | mango.blender.org · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Twelve lines from the English film mix.
 <h2>Space radio</h2>
-<a href="https://www.nasa.gov/historical-sounds/">NASA historical recordings</a>, including <a href="https://commons.wikimedia.org/wiki/File:Phrase_de_Neil_Armstrong.oga">Apollo 11</a> and <a href="https://commons.wikimedia.org/wiki/File:Apollo13-wehaveaproblem.ogg">Apollo 13</a>. No endorsement implied.
-<p>Audio has been trimmed, levelled and converted to mono MP3 for this game.</p>
+<a target="_blank" rel="noopener noreferrer" href="https://www.nasa.gov/historical-sounds/">NASA historical recordings</a>, including <a target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:Phrase_de_Neil_Armstrong.oga">Apollo 11</a> and <a target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:Apollo13-wehaveaproblem.ogg">Apollo 13</a>. No endorsement implied.
+<p>Built-in audio has been trimmed, levelled and converted to mono MP3 for this game.</p>
 </div>
+
+
+## Font notices
+
+Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
 

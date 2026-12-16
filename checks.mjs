@@ -72,10 +72,10 @@ for(const hz of [44100,48000]){
  const bars=prefix=>rectangles.filter(r=>r.ink.startsWith(prefix)&&r.h>4).map(r=>r.x);
  draw(0);
  assert.deepEqual(bars('rgba(0,'),[120]);
- assert.deepEqual(bars('rgba(207,'),[]);
+ assert.deepEqual(bars('rgba(255,'),[]);
  draw(hz);
  assert.deepEqual(bars('rgba(0,'),[120]);
- assert.deepEqual(bars('rgba(207,'),[120]);
+ assert.deepEqual(bars('rgba(255,'),[120]);
  assert.equal(output.textContent,'1.00 / 3.00 s');
 }
 console.log('PASS · Ghost visible before GO, live samples align at 44.1 and 48 kHz, future input hidden');
@@ -104,3 +104,72 @@ musicScope.phase='setup';await musicScope.syncMusic();
 assert.equal(starts.length,2);
 musicScope.hush(true);
 console.log('PASS · Music starts once, mutes for previews, stays off during capture and resumes on menu');
+
+for(const hz of [44100,48000]){
+ for(const seconds of [.662,2.35,3.311]){
+  const size=Math.round(seconds*hz),first=hz*3;
+  const seen=[],c=new Capture({processorOptions:{start:first,size}});
+  c.port={postMessage:a=>seen.push(...a)};
+  for(let pos=0;pos<first+size+2048;pos+=128){
+   scope.currentFrame=pos;
+   if(!c.process([[Float32Array.from({length:128},(_,j)=>pos+j)]]))break;
+  }
+  assert.equal(seen[0],first);assert.equal(seen.length,size);assert.equal(seen.at(-1),first+size-1);
+ }
+}
+console.log('PASS · Sample-exact stop for short and long clips');
+const all=JSON.parse(source.split('const clips=')[1].split(';\n')[0]);
+assert.equal(all.filter(Boolean).length,72);
+const catalog=source.slice(source.indexOf('const ranges='),source.indexOf('let ticker;'));
+const choose=vm.runInNewContext(catalog+';makeDeck');
+for(const pack of [0,1,2,3,5,6,7,8]){
+ const n=pack>=6?4:8;
+ const picks=choose(pack,n);assert.equal(new Set(picks).size,n);assert.ok(picks.every(i=>all[i]));
+}
+const realNow=Date.now;
+try{
+ let now=Date.now();Date.now=()=>now;
+ const m=await call(0,'create',{pack:6,count:4,name:'Host'});code=m.state.code;round=game=0;
+ await call(1,'join',{name:'Second'});
+ const started=await call(0,'start');game=1;
+ assert.equal(all[started.state.clipId][2],'IShowSpeed');
+ await call(0,'score',{points:6});now+=12000;
+ assert.equal((await call(1,'poll',{checkTimer:true})).state.phase,'play');
+ const scoreboard=await call(1,'score',{points:8});assert.equal(scoreboard.state.remainingMs,7000);
+ now+=7001;
+ const advance=await call(1,'poll',{version:scoreboard.version,checkTimer:true});
+ assert.equal(advance.state.round,1);assert.equal(advance.state.phase,'play');
+ assert.equal((await call(0,'poll',{checkTimer:true})).state.round,1);
+}finally{Date.now=realNow}
+console.log('PASS · New decks and online auto-advance after all players submit');
+
+try{
+ let now=Date.now();Date.now=()=>now;
+ const created=await call(0,'create',{name:'Orbit',sync:true,avatar:5,pack:9,count:3});
+ code=created.state.code;round=game=0;
+ await call(1,'join',{name:'Nova',avatar:3});
+ await call(0,'start',{},400);
+ await call(0,'ready',{ready:true,missing:[61,62,63]});
+ await call(1,'ready',{ready:true,missing:[64,65]});
+ const a=await call(0,'start');game=1;now+=430;
+ const b=await call(1,'poll');
+ assert.equal(a.state.timeline.replays,1);
+ assert.equal(b.state.timeline.startsAt,a.state.timeline.startsAt);
+ assert.equal(a.state.timeline.startsAt-now,4570);
+ assert.equal(b.state.players[1].avatar,3);assert.ok(a.state.clipId>=66);
+ now+=12000;
+ await call(0,'score',{points:70,audio:'a'.repeat(64000)});
+ const scores=await call(1,'score',{points:78,audio:'b'.repeat(32000)});
+ const first=await call(0,'playlist'),second=await call(1,'playlist');
+ assert.deepEqual(first.playlist,second.playlist);
+ assert.equal(first.playlist[1].offset,3500);
+ assert.ok(scores.state.advanceAt-scores.state.revealAt>=5000);
+ await call(0,'next',{},400);
+ now=scores.state.advanceAt+100;
+ const moved=await call(0,'poll',{checkTimer:true});
+ assert.equal(moved.state.round,1);assert.equal(moved.state.timeline.startsAt,now+5000);
+ assert.equal(moved.state.players[0].shared,false);
+ assert.equal((await call(1,'poll')).state.timeline.startsAt,moved.state.timeline.startsAt);
+ await call(1,'playlist',{},400);
+}finally{Date.now=realNow}
+console.log('PASS · Ready gate, common clips, one scheduled play, shared replay order and next-round clock');
