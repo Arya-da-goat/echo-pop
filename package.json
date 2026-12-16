@@ -1,0 +1,7 @@
+{
+  "name": "echo-pop-party",
+  "private": true,
+  "engines": {"node": ">=24"},
+  "scripts": {"start":"node server.mjs","test":"node test.cjs && node test-sync.cjs && node test-audio.cjs && node test-cast.cjs && node test-welcome.mjs"},
+  "dependencies": {"@simplewebauthn/server":"13.2.2"}
+}

@@ -2,11 +2,15 @@
 
 [Play on GitHub Pages](https://arya-da-goat.github.io/echo-pop/)
 
-A browser voice party game with six animated performers and 72 challenges. Players can also bring a short custom clip. The 36 built-in clips work without external audio requests. Streaming packs fetch short clips from third parties with a SHA-256 check. Unavailable clips are excluded from the common online deck.
+A browser voice party game with six original 3D performers and 72 challenges. Players can also bring a short custom clip. The 36 built-in clips work without external audio requests. Streaming packs fetch short clips from third parties with a SHA-256 check. Unavailable clips are excluded from the common online deck.
 
 ## Player guide
 
-Pick a character, allow mic access and stay in the foreground. In online rooms, each player presses Ready before the host starts. A prompt plays once, then a three-second countdown leads directly into recording. The capture lasts the duration of the reference. Scores estimate pitch, rhythm and tone. They do not check the words. The game plays completed takes for the room and allows favourite votes. Skip to send no audio. Solo and pass-the-mic takes stay local.
+Pick a character, allow mic access and stay in the foreground. In online rooms, each player presses Ready before the host starts. A prompt plays once, then a three-second countdown leads directly into recording. The capture lasts the duration of the reference. Scores estimate pitch, rhythm and tone. They do not check the words. The studio shows the group during playback, then zooms to your performer for the countdown. The animated mouth responds locally to volume. The game plays completed takes for the room and allows favourite votes. Skip to send no audio. Solo and pass-the-mic takes stay local.
+
+## Accounts
+
+Open Account on GitHub Pages and use an email, nickname and passkey. Signing in restores the avatar and nickname. The app stores a public key and a digest tied to the address for the profile. There is no email verification or password reset. A passkey identifies the profile. Keep it accessible to sign in. The in-memory profile lasts until sign-out or page reload. Sign in again to restore it. No email goes to other players. Guest mode does not require registration.
 
 ## Audio and privacy
 
@@ -14,7 +18,11 @@ Share codes with friends only. Everyone in the room can hear and save completed 
 
 ## Development
 
-GitHub Pages serves the client. The room API runs on a separate Cloudflare Worker with D1. It uses server timestamps, client clock calibration, scheduled Web Audio playback and versioned room updates. Hardware delay and browser throttling can affect sync. Use Node 24 for node server.mjs, node test.cjs, and node test-audio.cjs (requires FFmpeg).
+GitHub Pages serves the client. The room API runs on a separate Cloudflare Worker with D1. It uses server timestamps, client clock calibration, scheduled Web Audio playback and versioned room updates. Hardware delay and browser throttling can affect sync. Use Node 24 and run `npm ci`, then `npm start` and open http://localhost:8000. The local test database is in memory. Run `npm test` with FFmpeg installed. The self-contained client includes WebP frames rendered from original 3D models. The Blender scripts in art/ are optional and are not needed at runtime.
+
+## Welcome emails
+
+The hosted Worker uses the account handler in accounts.mjs with a D1 binding. Welcome.gs is the companion Google Apps Script. Its script property WELCOME_KEY must match the server secret of the same name. The Worker also needs the web app deployment URL in WELCOME_URL. Keep both out of the repository. Deploy the script as the dedicated sender with permission to send email. It checks the signature and freshness before sending a fixed account notice. When disconnected, the game shows the delivery status and account creation still works. The local test uses an in-memory mailer and sends nothing.
 
 ## Audio credits
 
