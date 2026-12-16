@@ -23,6 +23,8 @@ createServer(async(req,res)=>{
    const reply=req.url==='/api/account'?await accounts(request,{DB:adapter}):await route(request,adapter);
    res.writeHead(reply.status,Object.fromEntries(reply.headers));res.end(await reply.text());
   }catch{res.writeHead(400);res.end()}
+ }else if(req.url==='/party-refresh.css'){
+  res.writeHead(200,{'Content-Type':'text/css; charset=utf-8'});res.end(readFileSync(new URL('party-refresh.css',import.meta.url)));
  }else if(req.url==='/'||req.url==='/index.html'){
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);
  }else{res.writeHead(404);res.end()}
