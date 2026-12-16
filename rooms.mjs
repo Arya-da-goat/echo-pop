@@ -22,7 +22,7 @@ function view(s,me){
 }
 function clear(s){for(const p of s.players){delete p.recording;p.vote=''}}
 function finished(s){if(s.players.every(p=>p.scores.length>s.round))s.phase='scores'}
-const response=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
+const response=(data,status=200)=>Response.json({...data,serverNow:Date.now()},{status,headers:{'Cache-Control':'no-store'}});
 export async function route(req,db){
  try{
   check(req.method==='POST'&&req.headers.get('content-type')?.startsWith('application/json'));
