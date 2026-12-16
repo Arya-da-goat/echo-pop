@@ -35,7 +35,7 @@ export async function route(req,db){
   if(action==='create'||Math.random()<.015)await query('DELETE FROM parties WHERE expires < ?',now).run();
   if(action==='create'){
    const me=player(p.name,p.token),code=random(6);
-   const s={code,host:me.id,players:[me],config:config(p),deck:[],round:0,game:0,phase:'lobby'};
+   const s={code,host:me.id,players:[me],config:config(p),deck:[],round:0,game:0,phase:'lobby',timeline:null};
    const write=await query('INSERT OR IGNORE INTO parties (code,version,expires,data) VALUES (?,1,?,?)',code,exp,JSON.stringify(s)).run();
    check(write.meta.changes,'Please create a room again.',409);
    return response({version:1,state:view(s,me)});
@@ -78,7 +78,7 @@ export async function route(req,db){
     }else if(action==='start'||action==='rematch'){
      check(host&&s.players.length>1,'Invite at least one friend first.');
      check(s.phase==='lobby'||(s.phase==='scores'&&s.round===s.config.count-1));
-     s.round=0;s.game++;s.deck=deck(s.config);s.phase='play';clear(s);
+     s.round=0;s.game++;s.deck=deck(s.config);s.phase='play';s.timeline={serverNow:now,startsAt:now+5000,replays:2,clipId:s.deck[0]};clear(s);
      for(const q of s.players)q.scores=[];
     }else if(action==='score'){
      if(me.scores.length>s.round)return show();
@@ -95,9 +95,9 @@ export async function route(req,db){
      me.vote=p.id;
     }else if(action==='next'){
      check(host&&s.phase==='scores'&&s.round+1<s.config.count);
-     clear(s);s.phase='play';s.round++;
+     clear(s);s.phase='play';s.round++;s.timeline={serverNow:now,startsAt:now+5000,replays:2,clipId:s.deck[s.round]};
     }else if(action==='lobby'){
-     check(host&&s.phase==='scores');clear(s);s.deck=[];s.round=0;s.game++;s.phase='lobby';s.players.forEach(q=>q.scores=[]);
+     check(host&&s.phase==='scores');clear(s);s.deck=[];s.round=0;s.game++;s.phase='lobby';s.timeline=null;s.players.forEach(q=>q.scores=[]);
     }else check(false);
    }
    const res=await query('UPDATE parties SET data=?,version=version+1,expires=? WHERE code=? AND version=?',JSON.stringify(s),exp,p.code,row.version).run();
