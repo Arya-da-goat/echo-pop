@@ -1,0 +1,16 @@
+/* Echo Pop — Party Stage visual refresh */
+:root{--party-orange:#ff7144;--party-yellow:#ffda69;--party-violet:#9b82ff}
+body{background:radial-gradient(ellipse at 50% -20%,#35214b 0%,#15111e 48%,#0b0b10 100%);background-attachment:fixed}
+header{backdrop-filter:blur(18px);background:rgba(15,12,23,.74);border-bottom:1px solid rgba(255,255,255,.12)}
+.brand{letter-spacing:.025em;text-shadow:0 3px 18px rgba(255,112,65,.25)}
+button{transition:transform .18s ease,filter .18s ease,box-shadow .18s ease}
+button:not(:disabled):active{transform:scale(.96)}
+button:not(:disabled):hover{filter:brightness(1.09)}
+.stage,.hero,.performer{isolation:isolate}
+.hero{position:relative}
+.hero:before{content:"";position:absolute;inset:8% 5% auto;height:62%;border-radius:50%;background:radial-gradient(ellipse,rgba(255,120,75,.12),transparent 70%);filter:blur(22px);pointer-events:none;z-index:-1}
+.performer{filter:drop-shadow(0 16px 20px rgba(0,0,0,.25));animation:partyIdle 3.2s ease-in-out infinite}
+@keyframes partyIdle{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@media(prefers-reduced-motion:reduce){.performer{animation:none}button{transition:none}}
+#modal{border:1px solid rgba(255,255,255,.18);box-shadow:0 24px 100px rgba(0,0,0,.65)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--party-yellow);outline-offset:3px}
