@@ -886,7 +886,7 @@ function updateRoom(r,m){
  if(s.config.custom)custom=decodeClip(s.config.custom);
  if(old?.game!==s.game)deck=[];
  deck[round]=s.clipId;
- if(s.phase==='scores'){clearTimeout(playbackTimer);playbackKey='';rankings();if(s.host===s.me&&s.round+1<s.config.count){clearTimeout(autoNextTimer);autoNextTimer=setTimeout(()=>{if(room===r&&r.state?.phase==='scores'&&r.state.round===s.round)sendAction('next')},4200)}return}
+ if(s.phase==='scores'){clearTimeout(playbackTimer);playbackKey='';rankings();if(s.host===s.me&&s.round+1<s.config.count&&old?.phase!=='scores'){clearTimeout(autoNextTimer);autoNextTimer=setTimeout(()=>{if(room===r&&r.state?.phase==='scores'&&r.state.round===s.round)sendAction('next')},4200)}return}
  if(scores[turn].length>round){stop();waiting();return}
  if(!old||old.game!==s.game||old.round!==s.round||old.phase!=='play')challenge().then(()=>{if(room===r)schedulePlayback(r)});else schedulePlayback(r);
 }
