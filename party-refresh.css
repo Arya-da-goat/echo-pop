@@ -14,3 +14,30 @@ button:not(:disabled):hover{filter:brightness(1.09)}
 @media(prefers-reduced-motion:reduce){.performer{animation:none}button{transition:none}}
 #modal{border:1px solid rgba(255,255,255,.18);box-shadow:0 24px 100px rgba(0,0,0,.65)}
 input:focus-visible,button:focus-visible{outline:3px solid var(--party-yellow);outline-offset:3px}
+
+
+/* 2026 party-stage polish: stronger visual hierarchy, tactile controls, and spotlight motion */
+:root{--party-orange:#ff764b;--party-yellow:#ffe17c;--party-violet:#a58cff;--party-cyan:#79e9ff}
+html{color-scheme:dark}
+body{min-height:100vh;background:radial-gradient(circle at 12% 20%,rgba(133,63,197,.22),transparent 32%),radial-gradient(circle at 86% 10%,rgba(255,102,70,.17),transparent 31%),linear-gradient(155deg,#20152e,#100f1b 55%,#090b14);background-attachment:fixed}
+body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:repeating-linear-gradient(115deg,transparent 0 70px,rgba(255,255,255,.012) 71px 72px)}
+header{box-shadow:0 12px 36px rgba(0,0,0,.24)}
+.brand{filter:drop-shadow(0 0 12px rgba(255,128,80,.25))}
+button{position:relative;touch-action:manipulation;will-change:transform;transition:transform .18s cubic-bezier(.2,.8,.2,1),filter .18s,box-shadow .18s}
+button:not(:disabled):hover{transform:translateY(-2px);filter:brightness(1.12);box-shadow:0 8px 25px rgba(0,0,0,.24)}
+button:not(:disabled):active{transform:translateY(1px) scale(.96)}
+.stage{position:relative;overflow:hidden;border-radius:24px;background:radial-gradient(ellipse at 50% 85%,rgba(245,112,124,.2),transparent 62%),linear-gradient(165deg,rgba(92,60,128,.25),rgba(20,16,34,.35))}
+.stage:before,.stage:after{content:"";position:absolute;top:-30%;width:42%;height:115%;pointer-events:none;z-index:0;opacity:.35;filter:blur(18px);background:linear-gradient(to bottom,rgba(255,221,159,.24),transparent 75%);clip-path:polygon(46% 0,54% 0,100% 100%,0 100%);animation:stageSweep 8s ease-in-out infinite alternate}
+.stage:before{left:-12%;transform:rotate(-18deg)}
+.stage:after{right:-12%;transform:rotate(18deg);animation-delay:-4s}
+.stage>*{position:relative;z-index:1}
+.hero{filter:drop-shadow(0 18px 38px rgba(0,0,0,.2))}
+.performer{transform-origin:center bottom;filter:drop-shadow(0 18px 16px rgba(0,0,0,.38));animation:partyIdle 2.8s ease-in-out infinite}
+.performer:nth-child(2n){animation-delay:-1.1s}
+.performer:nth-child(3n){animation-delay:-1.9s}
+#modal{border-radius:24px;backdrop-filter:blur(28px);background:linear-gradient(155deg,rgba(47,32,66,.97),rgba(19,16,30,.97));box-shadow:0 32px 110px rgba(0,0,0,.7),inset 0 1px rgba(255,255,255,.1)}
+input,select{transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus{box-shadow:0 0 0 4px rgba(165,140,255,.17)}
+@keyframes stageSweep{from{translate:-8% 0;opacity:.18}to{translate:13% 0;opacity:.48}}
+@media(max-width:640px){.stage{border-radius:18px}button{min-height:40px}#modal{max-width:calc(100vw - 24px)}}
+@media(prefers-reduced-motion:reduce){.stage:before,.stage:after,.performer{animation:none}button{will-change:auto}}
