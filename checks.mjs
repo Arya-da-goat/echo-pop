@@ -52,3 +52,55 @@ const node=new Capture({processorOptions:{start:3*44100}});node.port={postMessag
 for(let i=0;i<145000;i+=128){scope.currentFrame=i;node.process([[Float32Array.from({length:128},(_,j)=>i+j)]])}
 assert.equal(arr[0],132300);assert.equal(arr.at(-1),132299+arr.length);
 console.log('PASS · First audio sample at precisely 3 seconds on a 44.1 kHz clock, continuous capture');
+
+// Check the actual canvas plot with reference and mic impulses at the same real time.
+const rectangles=[];
+const painter={clearRect(){rectangles.length=0},fillRect(x,y,w,h){rectangles.push({ink:this.fillStyle,x,h})}};
+const canvas={clientWidth:240,getContext(){return painter}};
+const output={};
+const graphScope=vm.createContext({
+ $:sel=>sel==='#live'?canvas:output,
+ target:new Float32Array(32000), RATE:16000, dur:a=>a.length/16000, clamp:n=>Math.min(1,Math.max(0,n))
+});
+graphScope.target[12000]=.65;
+vm.runInContext(source.slice(source.indexOf('function draw('),source.indexOf('function play(')),graphScope);
+for(const hz of [44100,48000]){
+ const samples=new Float32Array(hz*3);
+ samples[hz*.75+1]=.5; // Not on a decimated sample boundary.
+ samples[hz*2]=.8;     // A future peak must stay hidden.
+ const draw=count=>graphScope.draw('live',samples,3,count/hz,true,count,hz,1);
+ const bars=prefix=>rectangles.filter(r=>r.ink.startsWith(prefix)&&r.h>4).map(r=>r.x);
+ draw(0);
+ assert.deepEqual(bars('rgba(0,'),[120]);
+ assert.deepEqual(bars('rgba(207,'),[]);
+ draw(hz);
+ assert.deepEqual(bars('rgba(0,'),[120]);
+ assert.deepEqual(bars('rgba(207,'),[120]);
+ assert.equal(output.textContent,'1.00 / 3.00 s');
+}
+console.log('PASS · Ghost visible before GO, live samples align at 44.1 and 48 kHz, future input hidden');
+
+// Verify that an in-flight decode cannot restart music during recording.
+const starts=[],stops=[];
+const mockContext={
+ currentTime:1,createGain:()=>({gain:{cancelScheduledValues(){},setTargetAtTime(){}},connect(){}}),
+ createBufferSource:()=>({start(){starts.push(1)},stop(){stops.push(1)},connect(){},disconnect(){}}),
+ decodeAudioData:async()=>({duration:26})
+};
+const musicScope=vm.createContext({
+ ac:mockContext,source:null,phase:'',wake(){},musicData:'',atob,clearTimeout,setTimeout,
+ $:()=>({setAttribute(){}}),document:{addEventListener(){}},toast(){throw Error('Music failed')}
+});
+vm.runInContext(source.slice(source.indexOf('let musicOn='),source.indexOf('function credits(')),musicScope);
+musicScope.toggleMusic();
+await musicScope.syncMusic();
+assert.equal(starts.length,1);
+musicScope.hush(true);
+assert.equal(stops.length,1);
+const pending=musicScope.syncMusic();
+musicScope.phase='mic';await pending;
+assert.equal(starts.length,1);
+musicScope.phase='setup';await musicScope.syncMusic();
+assert.equal(starts.length,2);
+musicScope.hush(true);
+console.log('PASS · Music starts once, mutes for previews, stays off during capture and resumes on menu');
