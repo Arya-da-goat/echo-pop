@@ -454,6 +454,37 @@ function decodeClip(s){
 
 let ac,source,capture,seq=0,frame,sample=0;
 const decoded=new Map(),dur=a=>a.length/RATE;
+let playbackTimer,playbackKey='',clockOffset=0,autoNextTimer;
+function clearPlayback(){clearTimeout(playbackTimer);clearTimeout(autoNextTimer);playbackKey=''}
+async function preloadAll(){
+ page('Loading party audio…','<p>Preparing all 36 dialogues and memes.</p><div class="progress"><div id="loadBar"></div></div><p id="loadText">0 / 36 ready</p>','Online party');
+ let failed=0;
+ for(let i=0;i<36;i++){
+  try{await clipAt(i)}catch{failed++}
+  if($('#loadBar'))$('#loadBar').style.width=Math.round((i+1)/36*100)+'%';
+  if($('#loadText'))$('#loadText').textContent=(i+1)+' / 36 ready';
+  if(i%3===2)await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ if(failed)toast(failed+' clips could not be loaded');
+}
+function schedulePlayback(r){
+ const t=r.state?.timeline;if(!t||r.state.phase!=='play')return;
+ const key=r.state.game+':'+r.state.round+':'+t.startsAt;
+ if(playbackKey===key)return;
+ clearTimeout(playbackTimer);playbackKey=key;
+ const audio=decoded.get(r.state.clipId);if(!audio)return;
+ const starts=t.startsAt-clockOffset,spacing=dur(audio)*1000+650;
+ let index=0;
+ function tick(){
+  if(room!==r||playbackKey!==key||r.state.phase!=='play')return;
+  if(index>=2)return;
+  const delta=starts+index*spacing-Date.now();
+  if(delta>15){playbackTimer=setTimeout(tick,delta);return}
+  if(delta>-(dur(audio)*1000-100)&&phase==='play')play(audio,'original');
+  index++;playbackTimer=setTimeout(tick,Math.max(0,starts+index*spacing-Date.now()));
+ }
+ tick();
+}
 function wake(){ac??=new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume().catch(()=>{})}
 function chime(){
  if(!soundOn||!ac||ac.state!=='running')return;
@@ -686,10 +717,10 @@ const packs=['All 36 clips','Memes','Movie lines','Space radio','My audio'];
 let mode='',phase='',names=[],scores=[],replays=[],round=0,turn=0,deck=[],target,take,grade,custom=null,rival=null,pack=0,rounds=3,room=null;
 const error=m=>{if($('.error'))$('.error').textContent=m};
 function reset(){
- stop();mode=phase='';room=null;names=[];scores=[];deck=[];replays=[];round=turn=0;
+ stop();clearPlayback();mode=phase='';room=null;names=[];scores=[];deck=[];replays=[];round=turn=0;
  target=take=grade=rival=custom=null;pack=0;rounds=3;
 }
-function help(){popup('<h1>How to play</h1><div class="tips"><div>'+icon('sound')+'<span><b>Listen</b><br>Play the line or slow it down. Pay attention to the pauses and emphasis.</span></div><div>'+icon('mic')+'<span><b>Copy the delivery</b><br>Tap Record. Follow the blue wave. Your pink wave starts on GO! after 3, 2, 1. Tap Finish or let the timer run out.</span></div><div>'+icon('star')+'<span><b>Compare takes</b><br>Pitch, timing and speech tone earn up to 100 points. The game doesn’t transcribe your words.</span></div></div><p class="sub">Play solo, take turns, or send friends an online invite. Voice effects are just for playback. Room replays are optional. Choose from 36 recordings or import your own with My audio.</p><div class="controls">'+flat('credits','Audio credits')+flat('sfx','Effects '+(soundOn?'on':'off'))+'</div><div class="stack">'+btn('close','Got it!','yellow')+'</div>')}
+function help(){popup('<h1>How to play</h1><div class="tips"><div>'+icon('sound')+'<span><b>Listen</b><br>Play the line or slow it down. Pay attention to the pauses and emphasis.</span></div><div>'+icon('mic')+'<span><b>Copy the delivery</b><br>Tap Record. Follow the blue wave. Your pink wave starts on GO! after 3, 2, 1. Tap Finish or let the timer run out.</span></div><div>'+icon('star')+'<span><b>Compare takes</b><br>Pitch, timing and speech tone earn up to 100 points. The game doesn’t transcribe your words.</span></div></div><p class="sub">Play solo, take turns, or send friends an online invite. Voice effects are just for playback. Room replays are shared automatically. Choose from 36 recordings or import your own with My audio.</p><div class="controls">'+flat('credits','Audio credits')+flat('sfx','Effects '+(soundOn?'on':'off'))+'</div><div class="stack">'+btn('close','Got it!','yellow')+'</div>')}
 function settings(){
  return '<div class="selectrow"><label>Sound pack<select id="pack">'+packs.map((s,i)=>'<option value="'+i+'" '+(i===pack?'selected':'')+'>'+s+'</option>').join('')+'</select></label><label>Rounds<select id="rounds">'+[3,5,8].map(k=>'<option '+(k===rounds?'selected':'')+'>'+k+'</option>').join('')+'</select></label></div><div id="customBox"></div>';
 }
@@ -737,7 +768,7 @@ async function challenge(msg=''){
  stop();const ticket=seq;phase='play';syncMusic();take=grade=null;
  const [title,words,cat]=line();
  try{target=await clipAt(deck[round]);if(seq!==ticket)return;
- page(esc(title),'<div class="quote">'+([2,4,7,11,36].includes(deck[round])?esc(words):'“'+esc(words)+'”')+'</div>'+graph('original',cat)+'<div class="stack"><div class="row">'+btn('listen','Listen','blue','play')+btn('slow','0.75× speed','','sound')+'</div>'+btn('record','Record imitation','yellow','mic')+'</div><p class="minor">Speak on GO! Match your pink wave to the blue original.</p>'+flat('skip','Skip for 0 points'),label(),false);
+ page(esc(title),'<div class="quote">'+([2,4,7,11,36].includes(deck[round])?esc(words):'“'+esc(words)+'”')+'</div>'+graph('original',cat)+'<div class="stack"><div class="row">'+(room?'<span class="minor">The original plays twice automatically for everyone.</span>':btn('listen','Listen','blue','play')+btn('slow','0.75× speed','','sound'))+'</div>'+btn('record','Record imitation','yellow','mic')+'</div><p class="minor">Speak on GO! Match your pink wave to the blue original.</p>'+flat('skip','Skip for 0 points'),label(),false);
  draw('original',target);error(msg);
  }catch{page('Audio unavailable','<p>Open this game in an updated browser and try again.</p>'+btn('ready','Try again','yellow'),label())}
 }
@@ -745,14 +776,14 @@ function review(){
  phase='review';chime();
  const title=grade.points>=85?'Nailed it!':grade.points>=60?'Nice echo!':'Keep practising!';
  const span=Math.max(dur(target),dur(take));
- page(title,'<div class="score">'+grade.points+'<small> / 100</small></div><div class="metrics">'+[['Pitch',grade.pitch],['Timing',grade.rhythm],['Tone',grade.tone]].map(([t,n])=>'<div>'+t+'<b>'+n+'%</b></div>').join('')+'</div>'+graph('original','Original')+graph('voice','Your take · blue guide',true)+'<div class="stack"><div class="row">'+btn('listen','Original','blue','play')+btn('replay','Your take','pink','play')+'</div><div class="controls effects">'+flat('giant','Giant voice')+flat('squeak','Chipmunk')+'</div>'+(room?'<label class="option"><input type="checkbox" id="shareAudio">Share this replay with room members</label><div class="tiny">Optional. Others can replay or save it. The game removes access when the round advances or the room expires.</div>':'')+btn('lock',room?'Submit score':turn+1<names.length?'Pass the mic':'See scores','yellow','arrow')+'</div>'+flat('retry','Try another take','again'),label(),false);
+ page(title,'<div class="score">'+grade.points+'<small> / 100</small></div><div class="metrics">'+[['Pitch',grade.pitch],['Timing',grade.rhythm],['Tone',grade.tone]].map(([t,n])=>'<div>'+t+'<b>'+n+'%</b></div>').join('')+'</div>'+graph('original','Original')+graph('voice','Your take · blue guide',true)+'<div class="stack"><div class="row">'+btn('listen','Original','blue','play')+btn('replay','Your take','pink','play')+'</div><div class="controls effects">'+flat('giant','Giant voice')+flat('squeak','Chipmunk')+'</div>'+(room?'<p class="minor">Your submitted recording is shared with the room.</p>':'')+btn('lock',room?'Submit score':turn+1<names.length?'Pass the mic':'See scores','yellow','arrow')+'</div>'+flat('retry','Try another take','again'),label(),false);
  draw('original',target,span);draw('voice',take,span);
 }
 function lock(points){
  stop();
  if(room){
   const payload={points};
-  if(take&&$('#shareAudio')?.checked)payload.audio=encodeClip(take);
+  if(take)payload.audio=encodeClip(take);
   return sendAction('score',payload);
  }
  scores[turn].push(points);replays[turn]=take;take=null;
@@ -785,7 +816,7 @@ const server='https://echo-pop-live.honesttapir128.chatgpt.site/';
 const hasServer=!location.hostname.endsWith('github.io')&&location.protocol!=='file:';
 function online(code='',nick=''){
  mode='online';phase='setup';
- page('Play online','<label class="nick">Your nickname<input id="nick" maxlength="16" placeholder="Pick a nickname" value="'+esc(nick)+'"></label><div class="stack">'+(code?'':btn('hostSetup','Create room','yellow','users'))+'<label>Room code<input id="code" maxlength="6" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase" placeholder="6 characters" value="'+esc(code)+'"></label>'+btn('join','Join room',code?'yellow':'blue','arrow')+'</div><p class="minor">Use a nickname. Only give the code to friends. Voice sharing is off by default.</p><div class="roomline">'+flat('duel','Play by challenge link','star')+'</div>','2–6 players');
+ page('Play online','<label class="nick">Your nickname<input id="nick" maxlength="16" placeholder="Pick a nickname" value="'+esc(nick)+'"></label><div class="stack">'+(code?'':btn('hostSetup','Create room','yellow','users'))+'<label>Room code<input id="code" maxlength="6" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase" placeholder="6 characters" value="'+esc(code)+'"></label>'+btn('join','Join room',code?'yellow':'blue','arrow')+'</div><p class="minor">Use a nickname. Only give the code to friends. Submitted recordings are shared with room members.</p><div class="roomline">'+flat('duel','Play by challenge link','star')+'</div>','2–6 players');
 }
 let hostNick='';
 function hostSetup(){
@@ -800,8 +831,10 @@ function tokenFor(code){
 }
 async function api(r,action,extra={}){
  const data={code:r.code,token:r.token,action,version:r.version,game:r.state?.game,round:r.state?.round,...extra};
+ const sentAt=Date.now();
  const response=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});
  let body;try{body=await response.json()}catch{throw Error('Room service unavailable. Please try again.')}
+ if(body.serverNow)clockOffset=body.serverNow-(sentAt+Date.now())/2;
  if(!response.ok)throw Object.assign(Error(body.error||'Connection interrupted.'),{status:response.status});
  return body;
 }
@@ -812,6 +845,7 @@ async function enter(create){
  if(create&&pack===4&&!custom)return error('Select a clip before creating the room.');
  if(!hasServer){location.assign(server+(code?'#join='+code:'#online'));return}
  const r=room={name,code,token:tokenFor(code),version:0};
+ await preloadAll();
  page('Connecting…','<p>Opening your party room.</p>','Online party');
  try{
   const message=await api(r,create?'create':'join',{name,pack,count:rounds,custom:create&&pack===4?encodeClip(custom):undefined});
@@ -822,7 +856,7 @@ async function enter(create){
  }catch(e){if(room!==r)return;room=null;online(code,name);error(e.message)}
 }
 function closeRoom(){
- const r=room;room=null;
+ const r=room;room=null;clearPlayback();
  if(r?.state)api(r,'leave').catch(()=>{});
 }
 async function poll(r){
@@ -848,13 +882,13 @@ function updateRoom(r,m){
  if(!m.state||m.version<=r.version)return;
  const old=r.state,s=r.state=m.state;r.version=m.version;
  names=s.players.map(p=>p.name);scores=s.players.map(p=>p.scores);turn=s.players.findIndex(p=>p.id===s.me);round=s.round;
- if(s.phase==='lobby'){stop();lobby();return}
+ if(s.phase==='lobby'){clearPlayback();stop();lobby();return}
  if(s.config.custom)custom=decodeClip(s.config.custom);
  if(old?.game!==s.game)deck=[];
  deck[round]=s.clipId;
- if(s.phase==='scores'){rankings();return}
+ if(s.phase==='scores'){clearTimeout(playbackTimer);playbackKey='';rankings();if(s.host===s.me&&s.round+1<s.config.count){clearTimeout(autoNextTimer);autoNextTimer=setTimeout(()=>{if(room===r&&r.state?.phase==='scores'&&r.state.round===s.round)sendAction('next')},4200)}return}
  if(scores[turn].length>round){stop();waiting();return}
- if(!old||old.game!==s.game||old.round!==s.round||old.phase!=='play')challenge();
+ if(!old||old.game!==s.game||old.round!==s.round||old.phase!=='play')challenge().then(()=>{if(room===r)schedulePlayback(r)});else schedulePlayback(r);
 }
 function roomRows(s,ready){
  return '<div class="ranks">'+s.players.map((p,i)=>'<div class="ranking">'+face(i)+'<span>'+esc(p.name)+(p.id===s.me?' (you)':'')+'</span>'+(ready?(p.scores.length>s.round?'Done ✓':'Playing…'):p.id===s.host?'Host':s.host===s.me?'<button class="pill" data-act="remove" aria-label="Remove '+esc(p.name)+'" data-i="'+i+'">×</button>':'')+'</div>').join('')+'</div>';
@@ -926,7 +960,7 @@ document.addEventListener('click',async e=>{
    begin(players);break;
   }
   case 'previewCustom':if(custom)play(custom);break;
-  case 'listen':case 'slow':play(target,'original',action==='slow'?.75:1);break;
+  case 'listen':case 'slow':if(room){toast('Room audio plays automatically for everyone.');break}play(target,'original',action==='slow'?.75:1);break;
   case 'record':record();break;
   case 'done':finishNow?.();break;
   case 'cancel':case 'ready':case 'retry':challenge();break;
