@@ -1,5 +1,5 @@
 // Clip 36 is reserved for a player upload. The first 36 clips work offline.
-const ranges=[[37,124],[0,12],[12,12],[24,12],[36,1],[37,12],[49,4],[53,4],[57,4],[61,12],[73,88]];
+const ranges=[[37,135],[0,12],[12,12],[24,12],[36,1],[37,12],[49,4],[53,4],[57,4],[61,12],[73,88],[161,11]];
 function pool(pack){
  const [start,size]=ranges[pack];
  return Array.from({length:size},(_,i)=>i+start);
@@ -9,7 +9,7 @@ function makeDeck(pack,count){
  if(pack===4)return ids;
  if(pack===0){
   // Include one of each new category before repeating a category.
-  const picks=[5,6,7,8,9].map(k=>{const a=pool(k);return a[Math.floor(Math.random()*a.length)]});
+  const picks=[5,6,7,8,9,11].map(k=>{const a=pool(k);return a[Math.floor(Math.random()*a.length)]});
   const selected=[];
   while(picks.length&&selected.length<count)selected.push(...picks.splice(Math.floor(Math.random()*picks.length),1));
   for(const i of selected)ids.splice(ids.indexOf(i),1);
@@ -122,7 +122,7 @@ export async function route(req,db){
      clear(s);s.round++;schedule(s);
     }else if(action==='ready'){
      check(s.phase==='lobby');me.ready=!!p.ready;
-     me.missing=Array.isArray(p.missing)?p.missing.filter(i=>Number.isInteger(i)&&i>=0&&i<=160).slice(0,160):[];
+     me.missing=Array.isArray(p.missing)?p.missing.filter(i=>Number.isInteger(i)&&i>=0&&i<=171).slice(0,160):[];
     }else if(action==='leave'||action==='remove'){
      const id=action==='leave'?me.id:p.id;
      check(id===me.id||host);
@@ -147,8 +147,11 @@ export async function route(req,db){
      const spin=me.spin;
      const effect=spin?.v2?[{bonus:10},{},{bonus:20},{},{factor:1.5},{bonus:5},{},{bonus:1}][spin.index]:effects[spin?.index??s.wheel?.index??3];
      const target=s.players.find(q=>q.id===p.target && q.id!==me.id);
-     if(target && spin?.v2 && [1,3,6].includes(spin.index))target.effects.push(spin.index);
-     me.scores.push(p.points===0?0:Math.max(0,Math.round(p.points*(effect.factor||1)+(effect.bonus||0))));
+     if(target && spin?.v2 && [1,3,6].includes(spin.index)){
+      target.effects.push(spin.index);
+      if(target.scores.length>s.round)target.scores[s.round]=Math.max(0,target.scores[s.round]-5);
+     }
+     me.scores.push(p.points===0?0:Math.max(0,Math.round(p.points*(effect.factor||1)+(effect.bonus||0))-5*(me.effects?.length||0)));
      if(p.audio)me.recording=clip(p.audio);
      finished(s);
     }else if(action==='finish'){
