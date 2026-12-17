@@ -42,8 +42,13 @@ function deck(c,players){
  });
 }
 function schedule(s){
- s.timeline={startsAt:Date.now()+(s.wheelEnabled?9500:5000),clipId:s.deck[s.round],replays:1};
- if(s.wheelEnabled)s.wheel={index:Math.floor(Math.random()*6)};
+ const spin=s.wheelEnabled && s.round>0;
+ s.timeline={startsAt:Date.now()+(spin?9500:5000),clipId:s.deck[s.round],replays:1};
+ delete s.wheel;
+ for(const player of s.players){
+  delete player.spin;
+  if(spin)player.spin={index:Math.floor(Math.random()*6)};
+ }
  s.phase='play';
 }
 function character(n){return Number.isInteger(n)&&n>=0&&n<6?n:0}
@@ -57,7 +62,7 @@ function replaySlots(s){
 function player(name,token){check(text(name),'Choose a nickname.');return {id:random(8),name:text(name),token,scores:[],vote:''}}
 function view(s,me){
  const {players,deck,...other}=s;
- return {...other,remainingMs:s.advanceAt?Math.max(0,s.advanceAt-Date.now()):undefined,me:me.id,clipId:deck[s.round]??null,players:players.map(({token,recording,...p})=>({...p,shared:!!recording}))};
+ return {...other,wheel:me.spin??s.wheel,remainingMs:s.advanceAt?Math.max(0,s.advanceAt-Date.now()):undefined,me:me.id,clipId:deck[s.round]??null,players:players.map(({token,recording,spin,...p})=>({...p,shared:!!recording}))};
 }
 function clear(s){delete s.timeline;delete s.revealAt;delete s.advanceAt;for(const p of s.players){delete p.recording;p.vote=''}}
 function finished(s){if(s.players.every(p=>p.scores.length>s.round)){s.phase='scores';delete s.timeline;
@@ -137,8 +142,8 @@ export async function route(req,db){
      if(me.scores.length>s.round)return show();
      check(s.phase==='play'&&Number.isInteger(p.points)&&p.points>=0&&p.points<=100);
      const effects=[{bonus:15},{bonus:-10},{factor:2},{},{bonus:5},{factor:.5}];
-     const effect=effects[s.wheel?.index??3];
-     me.scores.push(Math.max(0,Math.round(p.points*(effect.factor||1)+(effect.bonus||0))));
+     const effect=effects[me.spin?.index??s.wheel?.index??3];
+     me.scores.push(p.points===0?0:Math.max(0,Math.round(p.points*(effect.factor||1)+(effect.bonus||0))));
      if(p.audio)me.recording=clip(p.audio);
      finished(s);
     }else if(action==='finish'){
