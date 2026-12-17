@@ -1001,7 +1001,7 @@ function retry(msg){
  phase='play';
  page('Take paused','<p>'+esc(msg)+'</p><div class="stack">'+btn('ready','Restart take','yellow','mic')+'</div>'+flat('skip','Skip for 0 points'),label());
 }
-const fortunes=[
+const legacyFortunes=[
  {name:'Lucky break',detail:'+15 points this round',bonus:15},
  {name:'Bad luck',detail:'−10 points this round',bonus:-10},
  {name:'Double trouble',detail:'Your round score counts twice',factor:2},
@@ -1009,18 +1009,46 @@ const fortunes=[
  {name:'Small boost',detail:'+5 points this round',bonus:5},
  {name:'Half luck',detail:'Your round score is halved',factor:.5}
 ];
+const fortunes=[
+ {name:'+10',detail:'Add ten points to this take.',bonus:10},
+ {name:'Echo',detail:'Add a delayed repeat to a replay.'},
+ {name:'+20',detail:'Add twenty points to this take.',bonus:20},
+ {name:'Chop',detail:'Cut the replay into rhythmic bursts.'},
+ {name:'×1.5',detail:'Multiply this score by one and a half.',factor:1.5},
+ {name:'+5',detail:'Add five points to this take.',bonus:5},
+ {name:'Drive',detail:'Give a replay a distorted sound.'},
+ {name:'+1',detail:'Add one point to this take.',bonus:1}
+];
+let localTargets=[];
+function remixAudio(samples,effects=[]){
+ if(!samples || !effects.length)return samples;
+ return effects.reduce((input,index)=>Float32Array.from(input,(v,i)=>{
+  if(index===1)return .72*v+.28*(input[i-Math.round(RATE*.17)]||0);
+  if(index===3)return v*(.12+.88*Math.min(1,Math.max(0,Math.sin(i/RATE*32)*6)));
+  return Math.tanh(v*4)*.85;
+ }),samples);
+}
+function targetPicker(){
+ const spin=room?.state.wheel??localFortune;
+ if(!spin?.v2||![1,3,6].includes(spin.index))return '';
+ const options=room?room.state.players.filter(p=>p.id!==room.state.me).map(p=>[p.id,p.name]):names.map((n,i)=>[i,n]).filter(([i])=>names.length===1||i!==turn);
+ return '<label>Remix whose replay?<select id="remixTarget">'+options.map(([id,n])=>'<option value="'+id+'">'+esc(n)+'</option>').join('')+'</select></label>';
+}
 let localFortune=null;
 function fortunePoints(points,result){
- const rule=fortunes[result?.index??3];
+ const rule=fortunes[result?.index]||{};
  return Math.max(0,Math.round(points*(rule.factor||1)+(rule.bonus||0)));
 }
 function spinWheel(result,deadline){
- const rule=fortunes[result.index];
- page('Remix wheel','<div class="wheelWrap"><div class="pointer">▼</div><div class="luckWheel" id="luckWheel">'+fortunes.map((f,i)=>'<span style="transform:rotate('+(i*60+30)+'deg) translateY(-105px) rotate(-'+(i*60+30)+'deg)">'+['+15','−10','×2','NORMAL','+5','½'][i]+'</span>').join('')+'</div></div><h2 id="wheelResult">Spinning…</h2><p id="wheelDetail">Watch the pointer for your scoring rule.</p><div id="wheelTime" class="minor"></div>',label(),false);
+ const choices=result.v2?fortunes:legacyFortunes;
+ const step=360/choices.length;
+ const rule=choices[result.index];
+ page('Remix wheel','<div class="wheelWrap"><div class="pointer">▼</div><div class="luckWheel" id="luckWheel">'+choices.map((f,i)=>'<span style="transform:rotate('+(i*step+step/2)+'deg) translateY(-105px) rotate(-'+(i*step+step/2)+'deg)">'+(result.v2?f.name:['+15','−10','×2','NORMAL','+5','½'][i])+'</span>').join('')+'</div></div><h2 id="wheelResult">Spinning…</h2><p id="wheelDetail">Watch the pointer for your scoring rule.</p><div id="wheelTime" class="minor"></div>',label(),false);
  const end=deadline-700;
  const left=Math.max(0,end-serverTime());
  const wheel=$('#luckWheel');
- const angle=1800+360-(result.index*60+30);
+ wheel.style.background='conic-gradient('+choices.map((_,i)=>['#ffac72','#b29cf0','#ffdc77','#84d3da','#fac09c','#c1d99d','#e990b0','#a0b7e8'][i]+' '+(i*step)+'deg '+((i+1)*step)+'deg').join(',')+')';
+ const angle=1800+360-(result.index*step+step/2);
  wheel.style.transition='transform '+(matchMedia('(prefers-reduced-motion: reduce)').matches?0:left)+'ms cubic-bezier(.15,.65,.18,1)';
  requestAnimationFrame(()=>{if(wheel.isConnected)wheel.style.transform='rotate('+angle+'deg)'});
  return new Promise(resolve=>{
@@ -1038,6 +1066,7 @@ function spinWheel(result,deadline){
 async function challenge(){
  clearAdvance();stop();const ticket=seq;phase='play';syncMusic();take=grade=null;
  const r=room,id=deck[round];
+ if(!r && turn===0)localTargets=[];
  page('Preparing…','<p>'+esc(line()[0])+'</p>',label(),false);
  try{
   target=await clipAt(id);
@@ -1049,7 +1078,7 @@ async function challenge(){
    const deadline=r.state.timeline.startsAt-400;
    if(serverTime()<deadline&& !await spinWheel(r.state.wheel,deadline))return;
   }else if(!r && round>0){
-   localFortune={index:Math.floor(Math.random()*fortunes.length)};
+   localFortune={v2:true,index:Math.floor(Math.random()*fortunes.length)};
    if(!await spinWheel(localFortune,serverTime()+4200))return;
   }
   if(room!==r||seq!==ticket)return;
@@ -1090,7 +1119,7 @@ async function replayParty(){
   if(r!==room||playlistKey!==key)return;
   const list=reply.playlist;
   for(const entry of list){
-   const audio=decodeClip(entry.data),delay=(s.revealAt+entry.offset-serverTime())/1000;
+   const audio=remixAudio(decodeClip(entry.data),entry.effects),delay=(s.revealAt+entry.offset-serverTime())/1000;
    entry.samples=audio;entry.end=entry.offset+dur(audio)*1000;
    if(delay+dur(audio)>0)nodes.push(once(audio,ac.currentTime+Math.max(0,delay),Math.max(0,-delay)));
   }
@@ -1113,18 +1142,20 @@ function review(){
  phase='review';chime();if(grade.points>=80)applause();
  const title=grade.points>=85?'Nailed it!':grade.points>=60?'Nice echo!':'Keep practising!';
  const span=Math.max(dur(target),dur(take));
- page(title,'<div class="takeReaction '+(grade.points>=80?'cheer':'bow')+'">'+face(turn)+'</div><div class="score">'+grade.points+'<small> / 100</small></div><div class="metrics">'+[['Pitch',grade.pitch],['Timing',grade.rhythm],['Tone',grade.tone]].map(([t,n])=>'<div>'+t+'<b>'+n+'%</b></div>').join('')+'</div>'+graph('original','Original')+graph('voice','Your take · blue guide',true)+'<div class="stack"><div class="row">'+btn('listen','Original','blue','play')+btn('replay','Your take','pink','play')+'</div><div class="controls effects">'+flat('giant','Giant voice')+flat('squeak','Chipmunk')+'</div>'+btn('lock',turn+1<names.length?'Pass the mic':mode==='solo'&&round+1<length()?'Next round':'See scores','yellow','arrow')+'</div>'+'<div class="controls">'+flat('retry','Retry','again')+timedArea()+'</div>',label(),false);
+ page(title,targetPicker()+'<div class="takeReaction '+(grade.points>=80?'cheer':'bow')+'">'+face(turn)+'</div><div class="score">'+grade.points+'<small> / 100</small></div><div class="metrics">'+[['Pitch',grade.pitch],['Timing',grade.rhythm],['Tone',grade.tone]].map(([t,n])=>'<div>'+t+'<b>'+n+'%</b></div>').join('')+'</div>'+graph('original','Original')+graph('voice','Your take · blue guide',true)+'<div class="stack"><div class="row">'+btn('listen','Original','blue','play')+btn('replay','Your take','pink','play')+'</div><div class="controls effects">'+flat('giant','Giant voice')+flat('squeak','Chipmunk')+'</div>'+btn('lock',turn+1<names.length?'Pass the mic':mode==='solo'&&round+1<length()?'Next round':'See scores','yellow','arrow')+'</div>'+'<div class="controls">'+flat('retry','Retry','again')+timedArea()+'</div>',label(),false);
  draw('original',target,span);draw('voice',take,span);
  advanceAfter(4000,turn+1<names.length?'Pass mic':round+1<length()?'Next round':'Results',()=>lock(grade.points));
 }
 function lock(points){
  clearAdvance();stop();
  if(room){
-  const payload={points};
+  const payload={points,target:document.querySelector("#remixTarget")?.value};
   if(take)payload.audio=encodeClip(take);
   phase='waiting';page('Sending score…','<p>Your round is complete.</p>'+flat('resend','Retry submission'),label(),false);
   return sendAction('score',payload);
  }
+ const pick=document.querySelector("#remixTarget");
+ if(pick)(localTargets[Number(pick.value)]??=[]).push(localFortune.index);
  scores[turn].push(points===0?0:fortunePoints(points,localFortune));replays[turn]=take;take=null;
  if(turn+1<names.length){
   turn++;phase='pass';page(esc(names[turn])+'’s turn','<div class="performer">'+face(turn)+'</div><p>Pass the device to the next player.</p><div class="stack">'+btn('ready','I’m ready','yellow','mic')+'</div>',label(),false);
@@ -1276,7 +1307,7 @@ async function enter(create){
  const r=room={name,code,token:tokenFor(code),version:0};
  page('Connecting…','<p>Opening your party room.</p>','Online party');
  try{
-  const message=await api(r,create?'create':'join',{name,avatar:selected,sync:true,wheel:true,pack,count:rounds,custom:create&&pack===4?encodeClip(custom):undefined});
+  const message=await api(r,create?'create':'join',{name,avatar:selected,sync:true,wheelVersion:2,wheel:true,pack,count:rounds,custom:create&&pack===4?encodeClip(custom):undefined});
   if(room!==r){r.code=message.state.code;api(r,'leave').catch(()=>{});return}
   r.code=message.state.code;
   try{sessionStorage.setItem('ep-'+r.code,r.token);history.replaceState(null,'','#join='+r.code)}catch{}
@@ -1421,16 +1452,16 @@ document.addEventListener('click',async e=>{
   
   case 'cancel':if(room)missed('Take skipped');else leave();break;
   case 'ready':case 'retry':challenge();break;
-  case 'replay':case 'giant':case 'squeak':play(take,'voice',action==='giant'?.74:action==='squeak'?1.45:1);break;
+  case 'replay':case 'giant':case 'squeak':play(!room && names.length===1 && document.querySelector('#remixTarget')?remixAudio(take,[localFortune.index]):take,'voice',action==='giant'?.74:action==='squeak'?1.45:1);break;
   case 'skip':lock(0);break;
   case 'lock':lock(grade.points);break;
   case 'share':copyLink('#duel3='+deck.join('-')+'.'+Math.max(...names.map((_,i)=>total(i))));break;
   case 'next':if(room)sendAction('next');else advanceLocal();break;
   case 'again':if(room)sendAction('lobby');else{rival=null;begin(names)}break;
   case 'hear':{
-   if(!room){if(replays[i])play(replays[i],null,1,i);break}
+   if(!room){if(replays[i])play(remixAudio(replays[i],localTargets[i]),null,1,i);break}
    const r=room,ticket=seq;
-   try{const m=await api(r,'audio',{id:r.state.players[i].id});if(seq===ticket&&r===room)play(decodeClip(m.data),null,1,i)}catch(e){error(e.message)}
+   try{const m=await api(r,'audio',{id:r.state.players[i].id});if(seq===ticket&&r===room)play(remixAudio(decodeClip(m.data),m.effects),null,1,i)}catch(e){error(e.message)}
    break;
   }
   case 'vote':sendAction('vote',{id:room.state.players[i].id});break;
