@@ -42,12 +42,14 @@ function deck(c,players){
  });
 }
 function schedule(s){
+ const modern=s.players.every(player=>player.wheelVersion===2);
  const spin=s.wheelEnabled && s.round>0;
  s.timeline={startsAt:Date.now()+(spin?9500:5000),clipId:s.deck[s.round],replays:1};
  delete s.wheel;
  for(const player of s.players){
   delete player.spin;
-  if(spin)player.spin={index:Math.floor(Math.random()*6)};
+  player.effects=[];
+  if(spin)player.spin=modern?{v2:true,index:Math.floor(Math.random()*8)}:{index:Math.floor(Math.random()*6)};
  }
  s.phase='play';
 }
@@ -82,7 +84,7 @@ export async function route(req,db){
   if(action==='create'||Math.random()<.015)await query('DELETE FROM parties WHERE expires < ?',now).run();
   if(action==='create'){
    const me=player(p.name,p.token),code=random(6);
-   me.avatar=character(p.avatar);
+   me.avatar=character(p.avatar);me.wheelVersion=p.wheelVersion===2?2:1;
    const s={code,sync:p.sync===true,wheelEnabled:p.wheel===true,host:me.id,players:[me],config:config(p),deck:[],round:0,game:0,phase:'lobby'};
    const write=await query('INSERT OR IGNORE INTO parties (code,version,expires,data) VALUES (?,1,?,?)',code,exp,JSON.stringify(s)).run();
    check(write.meta.changes,'Please create a room again.',409);
@@ -99,7 +101,7 @@ export async function route(req,db){
     if(me)return show();
     check(s.phase==='lobby','A match is already running. Ask the host for a new lobby.');
     check(s.players.length<6,'This room is full.');
-    me=player(p.name,p.token);me.avatar=character(p.avatar);
+    me=player(p.name,p.token);me.avatar=character(p.avatar);me.wheelVersion=p.wheelVersion===2?2:1;
     check(!s.players.some(q=>me.name.toLowerCase()===q.name.toLowerCase()),'Nickname taken. Choose another one.');
     s.players.push(me);
    }else{
@@ -107,12 +109,12 @@ export async function route(req,db){
     if(action==='poll'&&!(s.phase==='scores'&&s.advanceAt&&now>=s.advanceAt))return show();
     if(action==='playlist'){
      check(s.phase==='scores'&&s.game===p.game&&s.round===p.round);
-     return response({playlist:replaySlots(s).map(t=>({...t,data:s.players.find(q=>q.id===t.id).recording}))});
+     return response({playlist:replaySlots(s).map(t=>({...t,effects:s.players.find(q=>q.id===t.id).effects,data:s.players.find(q=>q.id===t.id).recording}))});
     }
     if(action==='audio'){
      check(s.phase==='scores'&&s.game===p.game&&s.round===p.round);
      const data=s.players.find(q=>q.id===p.id)?.recording;
-     check(data,'That replay has expired.',404);return response({data});
+     check(data,'That replay has expired.',404);return response({data,effects:s.players.find(q=>q.id===p.id)?.effects});
     }
     const host=me.id===s.host;
     if(action!=='leave'&&(p.game!==s.game||p.round!==s.round))return show();
@@ -142,7 +144,10 @@ export async function route(req,db){
      if(me.scores.length>s.round)return show();
      check(s.phase==='play'&&Number.isInteger(p.points)&&p.points>=0&&p.points<=100);
      const effects=[{bonus:15},{bonus:-10},{factor:2},{},{bonus:5},{factor:.5}];
-     const effect=effects[me.spin?.index??s.wheel?.index??3];
+     const spin=me.spin;
+     const effect=spin?.v2?[{bonus:10},{},{bonus:20},{},{factor:1.5},{bonus:5},{},{bonus:1}][spin.index]:effects[spin?.index??s.wheel?.index??3];
+     const target=s.players.find(q=>q.id===p.target && q.id!==me.id);
+     if(target && spin?.v2 && [1,3,6].includes(spin.index))target.effects.push(spin.index);
      me.scores.push(p.points===0?0:Math.max(0,Math.round(p.points*(effect.factor||1)+(effect.bonus||0))));
      if(p.audio)me.recording=clip(p.audio);
      finished(s);
