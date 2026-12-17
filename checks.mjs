@@ -119,11 +119,11 @@ for(const hz of [44100,48000]){
 }
 console.log('PASS · Sample-exact stop for short and long clips');
 const all=JSON.parse(source.split('const clips=')[1].split(';\n')[0]);
-assert.equal(all.filter(Boolean).length,72);
+assert.equal(all.filter(Boolean).length,160);
 const catalog=source.slice(source.indexOf('const ranges='),source.indexOf('let ticker;'));
 const choose=vm.runInNewContext(catalog+';makeDeck');
-for(const pack of [0,1,2,3,5,6,7,8]){
- const n=pack>=6?4:8;
+for(const pack of [0,1,2,3,5,6,7,8,9,10]){
+ const n=pack>=6&&pack<=8?4:8;
  const picks=choose(pack,n);assert.equal(new Set(picks).size,n);assert.ok(picks.every(i=>all[i]));
 }
 const realNow=Date.now;
@@ -173,3 +173,24 @@ try{
  await call(1,'playlist',{},400);
 }finally{Date.now=realNow}
 console.log('PASS · Ready gate, common clips, one scheduled play, shared replay order and next-round clock');
+
+// Every wheel outcome is shared, applied once, and floors penalties at zero.
+const random=Math.random;
+try{
+ for(let index=0;index<6;index++){
+  game=round=0;
+  code=(await call(0,'create',{name:'Wheel host',pack:10,count:3,wheel:true})).state.code;
+  await call(1,'join',{name:'Friend'});
+  Math.random=()=> (index+.1)/6;
+  const start=await call(0,'start');game=1;
+  assert.equal(start.state.wheel.index,index);
+  assert.equal((await call(1,'poll')).state.wheel.index,index);
+  const expected=[95,70,160,80,85,40][index];
+  const scored=await call(0,'score',{points:80});
+  assert.equal(scored.state.players[0].scores[0],expected);
+  assert.equal((await call(0,'score',{points:100})).state.players[0].scores[0],expected);
+  const low=await call(1,'score',{points:0});
+  assert.ok(low.state.players[1].scores[0]>=0);
+ }
+}finally{Math.random=random}
+console.log('PASS · All six shared wheel outcomes, duplicate submission and zero-score floor');

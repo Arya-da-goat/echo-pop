@@ -1,5 +1,5 @@
 // Clip 36 is reserved for a player upload. The first 36 clips work offline.
-const ranges=[[37,36],[0,12],[12,12],[24,12],[36,1],[37,12],[49,4],[53,4],[57,4],[61,12]];
+const ranges=[[37,124],[0,12],[12,12],[24,12],[36,1],[37,12],[49,4],[53,4],[57,4],[61,12],[73,88]];
 function pool(pack){
  const [start,size]=ranges[pack];
  return Array.from({length:size},(_,i)=>i+start);
@@ -42,7 +42,8 @@ function deck(c,players){
  });
 }
 function schedule(s){
- s.timeline={startsAt:Date.now()+5000,clipId:s.deck[s.round],replays:1};
+ s.timeline={startsAt:Date.now()+(s.wheelEnabled?9500:5000),clipId:s.deck[s.round],replays:1};
+ if(s.wheelEnabled)s.wheel={index:Math.floor(Math.random()*6)};
  s.phase='play';
 }
 function character(n){return Number.isInteger(n)&&n>=0&&n<6?n:0}
@@ -77,7 +78,7 @@ export async function route(req,db){
   if(action==='create'){
    const me=player(p.name,p.token),code=random(6);
    me.avatar=character(p.avatar);
-   const s={code,sync:p.sync===true,host:me.id,players:[me],config:config(p),deck:[],round:0,game:0,phase:'lobby'};
+   const s={code,sync:p.sync===true,wheelEnabled:p.wheel===true,host:me.id,players:[me],config:config(p),deck:[],round:0,game:0,phase:'lobby'};
    const write=await query('INSERT OR IGNORE INTO parties (code,version,expires,data) VALUES (?,1,?,?)',code,exp,JSON.stringify(s)).run();
    check(write.meta.changes,'Please create a room again.',409);
    return response({version:1,state:view(s,me)});
@@ -114,7 +115,7 @@ export async function route(req,db){
      clear(s);s.round++;schedule(s);
     }else if(action==='ready'){
      check(s.phase==='lobby');me.ready=!!p.ready;
-     me.missing=Array.isArray(p.missing)?p.missing.filter(i=>Number.isInteger(i)&&i>=0&&i<=72).slice(0,72):[];
+     me.missing=Array.isArray(p.missing)?p.missing.filter(i=>Number.isInteger(i)&&i>=0&&i<=160).slice(0,160):[];
     }else if(action==='leave'||action==='remove'){
      const id=action==='leave'?me.id:p.id;
      check(id===me.id||host);
@@ -135,7 +136,9 @@ export async function route(req,db){
     }else if(action==='score'){
      if(me.scores.length>s.round)return show();
      check(s.phase==='play'&&Number.isInteger(p.points)&&p.points>=0&&p.points<=100);
-     me.scores.push(p.points);
+     const effects=[{bonus:15},{bonus:-10},{factor:2},{},{bonus:5},{factor:.5}];
+     const effect=effects[s.wheel?.index??3];
+     me.scores.push(Math.max(0,Math.round(p.points*(effect.factor||1)+(effect.bonus||0))));
      if(p.audio)me.recording=clip(p.audio);
      finished(s);
     }else if(action==='finish'){

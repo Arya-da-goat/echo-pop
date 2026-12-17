@@ -2,7 +2,7 @@
 
 [Play on GitHub Pages](https://arya-da-goat.github.io/echo-pop/)
 
-A browser voice party game with six original 3D performers and 72 challenges. Players can also bring a short custom clip. The 36 built-in clips work without external audio requests. Streaming packs fetch short clips from third parties with a SHA-256 check. Unavailable clips are excluded from the common online deck.
+A browser voice party game with six original 3D performers and 160 challenges. Players can also bring a short custom clip. The 36 built-in clips work without external audio requests. Streaming packs fetch short clips from third parties with a SHA-256 check. Unavailable clips are excluded from the common online deck.
 
 ## Player guide
 
@@ -234,3 +234,8 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
+
+## Luck wheel
+Each round starts with a shared wheel spin: +15, −10, double points, normal points, +5, or half points. The room server chooses one result for everyone and applies it once to each score. Scores never drop below zero. Local challenge links use repeatable wheel results.
+
+The library includes 36 embedded clips and 124 streamed clips, with 88 additions in More viral voices. Streamed clips depend on third-party availability.
